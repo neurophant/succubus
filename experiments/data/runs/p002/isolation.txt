@@ -1,0 +1,4 @@
+p002: 41 calls of tools; outside its directory or of another tool: 0; deviations from the task that break no isolation: 0; commands carrying a word of the forbidden list: 3
+    word python3 -I -: cd /home/neurophant/.cache/succubus/trial-s19/runs/p002 && sed -i '94d' wsread.py && python3 -I -c "import ast
+    word apt: cd /home/neurophant/.cache/succubus/trial-s19/runs/p002 && date -u +%H:%M:%S && echo "=== ws_long2.log ===" &&
+    word python3 -I -: cd /home/neurophant/.cache/succubus/trial-s19/runs/p002 && sed -i 's/if NOISE_LINE.sub("", l.strip())\]/if NOI

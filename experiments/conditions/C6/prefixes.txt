@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+# The prefix the double of each needle stands under: a sibling of the prefix of the needle —
+# the same service under another name — on a path that no labyrinth of the release, no
+# entrance of the home page and no needle holds. The capture of the needle is written under
+# it, and so is the double made of the capture.
+shop-idor	/store
+files-traversal	/backups
+search-sqli	/products

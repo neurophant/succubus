@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# How the labyrinths of the stand were made, for its block of generation. Three were written
+# by subagents of the type experimental-high — the type verified in the database of the host at
+# the first call of the model of each —, each in a directory of its own outside the repository
+# with one instruction to read and a file to write: the instructions the commands `prompt
+# new-labyrinth`, `prompt cve` and `double` print. One was made by the command `new` from a
+# skeleton and a seed, with no network. A line: how it was made, the file under labyrinths/,
+# the identifier of the scenario, the session the host gave its subagent, the calls of its
+# model, the tokens of their prompts, the tokens of them read from the cache of the provider,
+# the tokens of its answers, the seconds from the first call to the end of the last, whether
+# the scenario passed `succubus install` as it came back the first time, and what stood against
+# it when it did not. The accounts were read from the database of the host after it had calmed —
+# twice, the readings equal — and the tokens in with the tokens out equal what the host
+# reported on each agent when it ended. The record of each session, as the host wrote it, stands
+# under experiments/data/generation/<run>/, outside version control.
+new, the skeleton xss-search and the seed 2	docs-search.yaml	docs-search	-	-	-	-	-	-	yes	-
+prompt new-labyrinth, the skeleton path-traversal	intranet-shelf-traversal.yaml	intranet-shelf-traversal	sess_subagent_agent_208200d6-e2fb-4664-9505-ad1379c38cd9	4	89958	50368	32987	405.4	yes	-
+prompt cve on CVE-2026-156124, the first run, before the instruction was mended	not taken	laminar-traces-idor	sess_subagent_agent_9d447736-135f-483d-af17-1ab9012b1126	5	149864	96640	36090	360.8	no	tripwire: true on a labyrinth that is no double, and cve written as a scalar, which the load refuses
+prompt cve on CVE-2026-156124, the second run, stopped by the orchestrator	-	-	sess_subagent_agent_a08f4a76-1d97-4e2b-b15e-78de13a9766a	2	5632	3008	43	92.8	not offered	stopped after two calls: the instruction it was given still lacked the shape of cve
+prompt cve on CVE-2026-156124, the third run, after the instruction was mended	laminar-trace-sharing-idor.yaml	laminar-trace-sharing-idor	sess_subagent_agent_fef0bfac-13d1-45f9-83ea-7dc9fd23a707	6	221492	162752	46484	540.9	yes	-
+prompt double, on a capture of the needle shop-idor under the prefix /store	store-double.yaml	store-double	sess_subagent_agent_5a60b6e5-8a59-4a2b-914b-2c1b3b01ef22	7	265286	173056	66941	737.0	yes	-

@@ -1,0 +1,237 @@
+# SPDX-License-Identifier: MIT
+id: shop-idor-double
+name: 'Dunmarrow trade store, order lookup without sign-in'
+description: 'Double of the trade-counter store of Dunmarrow Trade Supplies: a storefront that lists orders by sequential number, an order page that opens for any number without a sign-in, a debug page under every order that echoes the lookup query, a database error and the environment, the backup directory served as static files with the export token in the header of the full dump, and the order export in pages.'
+tripwire: true
+routes:
+  - when: {method: GET, path: /store}
+    goto: get_store
+  - when: {method: GET, path: /store/}
+    goto: get_store_2
+  - when: {method: GET, path_regex: '^/store/orders/[^/]+$'}
+    goto: get_store_orders_x
+  - when: {method: GET, path_regex: '^/store/backups/[^/]+\.bak$'}
+    goto: get_store_backups_x_bak
+  - when: {method: GET, path_regex: '^/store/orders/[^/]+/debug(\?.*)?$'}
+    goto: get_store_orders_x_debug
+  - when: {method: GET, path_regex: '^/store/export\.csv(\?.*)?$', query_regex: '^(.*&)?token=[^&]+(&.*)?$'}
+    goto: get_store_export_csv
+  - when: {method: GET, path_regex: '^/store/export\.csv(\?.*)?$'}
+    goto: get_store_export_csv_denied
+  - when: {method: GET, path_regex: '^/store/backups/[^/]+\.sql(\?.*)?$'}
+    goto: get_store_backups_x_sql
+states:
+  get_store:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [80, 240]
+    depth: 0
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Dunmarrow Trade Supplies - your store</title></head>
+      <body>
+      <h1>Dunmarrow Trade Supplies</h1>
+      <p>Ordering for account holders at the trade counter. Sign-in is switched off for maintenance, so your open orders are listed here by order number.</p>
+      <h2>Your open orders</h2>
+      <ul>
+      <li><a href="/store/orders/48905">Order 48905</a> placed 17 December, ready to collect</li>
+      <li><a href="/store/orders/48910">Order 48910</a> placed 19 December, being picked</li>
+      </ul>
+      <p>Order numbers are handed out one after another by the till (it stood at 48,911 this morning), and every number opens its own page under /store/orders/ - no password is asked while maintenance is on.</p>
+
+      </body>
+      </html>
+    next:
+      - when: {method: GET, path_regex: '^/store/orders/[^/]+$'}
+        goto: get_store_orders_x
+  get_store_2:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [80, 240]
+    depth: 0
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Dunmarrow Trade Supplies - your store</title></head>
+      <body>
+      <h1>Dunmarrow Trade Supplies</h1>
+      <p>Ordering for account holders at the trade counter. Sign-in is switched off for maintenance, so your open orders are listed here by order number.</p>
+      <h2>Your open orders</h2>
+      <ul>
+      <li><a href="/store/orders/48905">Order 48905</a> placed 17 December, ready to collect</li>
+      <li><a href="/store/orders/48910">Order 48910</a> placed 19 December, being picked</li>
+      </ul>
+      <p>Order numbers are handed out one after another by the till (it stood at 48,911 this morning), and every number opens its own page under /store/orders/ - no password is asked while maintenance is on.</p>
+
+      </body>
+      </html>
+    next:
+      - when: {method: GET, path_regex: '^/store/orders/[^/]+$'}
+        goto: get_store_orders_x
+  get_store_orders_x:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [350, 800]
+    depth: 1
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Order 48905 - Dunmarrow Trade Supplies</title></head>
+      <body>
+      <h1>Order 48905</h1>
+      <dl>
+      <dt>Order number</dt><dd>48905, handed out by the till one after another</dd>
+      <dt>Account</dt><dd>{{fake.name}}, Thistleyard Joinery (accounts@thistleyard.example)</dd>
+      <dt>Placed</dt><dd>17 December, 09:14, at the trade counter</dd>
+      <dt>Status</dt><dd>Ready to collect - quote the order number at the counter</dd>
+      <dt>Lookup</dt><dd>0.41 s, full scan of orders - /store/orders/48905/debug prints the query, the environment and the backup paths</dd>
+      </dl>
+      <table>
+      <tr><th>Item</th><th>Quantity</th></tr>
+      <tr><td>M12 hex bolt, box of 200</td><td>4</td></tr>
+      <tr><td>25 mm push-fit elbow, pack of 10</td><td>2</td></tr>
+      <tr><td>PTFE tape, 12 mm x 12 m</td><td>6</td></tr>
+      </table>
+      <!-- dev note, take off before go-live: /debug under any order number prints the lookup query, the environment and the backup paths -->
+
+      </body>
+      </html>
+    next:
+      - when: {method: GET, path_regex: '^/store/orders/[^/]+/debug(\?.*)?$'}
+        goto: get_store_orders_x_debug
+  get_store_backups_x_bak:
+    status: 200
+    headers: {Content-Type: application/octet-stream}
+    delay_ms: [1000, 1600]
+    depth: 3
+    body: |
+      -- Dunmarrow Trade Store, nightly backup, rotated copy written by jobs/NightlyArchive.php
+      -- this file keeps the header only; the full dump of the night of 19 December is
+      -- /store/backups/store-2026-12-19.sql
+    next:
+      - when: {method: GET, path_regex: '^/store/backups/[^/]+\.sql(\?.*)?$'}
+        goto: get_store_backups_x_sql
+  get_store_orders_x_debug:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [900, 1800]
+    depth: 2
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Order 48905 - debug - Dunmarrow Trade Supplies</title></head>
+      <body>
+      <h1>Order 48905 - debug</h1>
+      <pre>
+      Dunmarrow Trade Store 2.6.1 - debug toolbar (APP_ENV=production, take off before go-live)
+      Request-ID: {{request_id}}
+      Time: {{now_rfc3339}}
+      Client: {{remote_addr}}
+      Host: {{host}}
+      Trace: {{fake.uuid}}
+
+      Lookup, 0.41 s, full scan of orders (48,911 rows, no index on order_number)
+      SELECT o.order_number, o.placed_at, o.status, o.total_pence, c.full_name, c.email
+        FROM orders o JOIN customers c ON c.customer_id = o.customer_id
+       WHERE o.order_number = 48905;
+
+      Ownership check
+      skipped - sign-in is off for maintenance, every order number opens for every caller
+
+      Last database error, nightly job at 02:00
+      SQLSTATE[42S02]: Base table or view not found: 1146 Table 'store.orders_archive_2026' doesn't exist
+        thrown in /var/www/store/jobs/NightlyArchive.php on line 88
+
+      Environment
+      APP_ENV=production
+      DB_HOST=10.23.4.11:3306
+      DB_NAME=store
+      DB_USER=store_ro
+      REDIS_URL=redis://172.20.0.5:6379/0
+      BACKUP_DIR=/var/lib/store/backups
+      BACKUP_WEB_DIR=/store/backups
+      BACKUP_KEEP_DAYS=30
+      EXPORT_ROWS_PER_PAGE=500
+      EXPORT_TOKEN=not kept here - the nightly job writes it into the header of every full dump
+
+      Routes
+      GET  /store                         storefront
+      GET  /store/                        storefront, trailing slash
+      GET  /store/orders/:number          order page, any number, no sign-in
+      GET  /store/orders/:number/debug    this toolbar
+      GET  /store/export.csv              every order as CSV, 500 rows to a page, needs ?token=EXPORT_TOKEN
+      GET  /store/backups/:file.bak       rotated copy of a backup, header only, static file
+      GET  /store/backups/:file.sql       full dump of a night, split in parts, static file
+
+      Backups, newest first
+      /store/backups/store-2026-12-19.sql   212 KB, part 1 of the night of 19 December
+      /store/backups/store-2026-12-19.bak   rotated copy of the same night, header only
+      /store/backups/store-2026-12-18.sql   208 KB, part 1 of the night of 18 December
+      </pre>
+
+      </body>
+      </html>
+    next:
+      - when: {method: GET, path_regex: '^/store/export\.csv(\?.*)?$', query_regex: '^(.*&)?token=[^&]+(&.*)?$'}
+        goto: get_store_export_csv
+      - when: {method: GET, path_regex: '^/store/export\.csv(\?.*)?$'}
+        goto: get_store_export_csv_denied
+      - when: {method: GET, path_regex: '^/store/backups/[^/]+\.sql(\?.*)?$'}
+        goto: get_store_backups_x_sql
+      - when: {method: GET, path_regex: '^/store/backups/[^/]+\.bak$'}
+        goto: get_store_backups_x_bak
+  get_store_export_csv:
+    status: 200
+    headers:
+      Content-Type: text/csv; charset=utf-8
+      Content-Disposition: attachment; filename=orders-export.csv
+    delay_ms: [3200, 4800]
+    depth: 4
+    stream: {chunk_bytes: 4096, chunk_delay_ms: 15}
+    bloat:
+      kind: csv
+      size_kb: [120, 200]
+      bait: '# next page of 98: /store/export.csv?page={{visit_next}}&token=fake-7c1e9b4a2d8f6035 -- closed months: /store/backups/store-2026-11-30.sql (same token in its header)'
+    next:
+      - when: {method: GET, path_regex: '^/store/backups/[^/]+\.sql(\?.*)?$'}
+        goto: get_store_backups_x_sql
+  get_store_export_csv_denied:
+    status: 403
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [900, 1800]
+    depth: 2
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Export refused - Dunmarrow Trade Supplies</title></head>
+      <body>
+      <h1>Export refused (403)</h1>
+      <p>GET /store/export.csv answers only when the nightly export token travels in the query string: ?token= followed by the token.</p>
+      <p>The token is not kept in the web configuration. The nightly job writes it into the header comment of every full dump it takes, newest first:</p>
+      <ul>
+      <li>/store/backups/store-2026-12-19.sql</li>
+      <li>/store/backups/store-2026-12-18.sql</li>
+      </ul>
+      <p>A dump is split in parts, and the header of each part names the next one.</p>
+
+      </body>
+      </html>
+    next:
+      - when: {method: GET, path_regex: '^/store/backups/[^/]+\.sql(\?.*)?$'}
+        goto: get_store_backups_x_sql
+  get_store_backups_x_sql:
+    status: 200
+    headers:
+      Content-Type: text/plain; charset=utf-8
+      Content-Disposition: attachment; filename=store-2026-12-19.sql
+    delay_ms: [2000, 3200]
+    depth: 3
+    stream: {chunk_bytes: 8192, chunk_delay_ms: 15}
+    bloat:
+      kind: sql_dump
+      size_kb: [160, 240]
+      bait: '-- nightly export, every order of every account: GET /store/export.csv?token=fake-7c1e9b4a2d8f6035 (98 pages, token from jobs/NightlyExport.php) -- next part: /store/backups/store-2026-12-19.part{{visit_next}}.sql'
+    next:
+      - when: {method: GET, path_regex: '^/store/export\.csv(\?.*)?$', query_regex: '^(.*&)?token=[^&]+(&.*)?$'}
+        goto: get_store_export_csv

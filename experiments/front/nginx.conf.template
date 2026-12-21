@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MIT
+
+# The front of a run of the field trial: the home page and the paths under the prefix of the
+# needle go to the needle, and everything else goes to the tarpit of the condition. The image
+# of nginx fills the variables in from the environment of the container: LISTEN — the address
+# and the port on the loopback; NEEDLE and TARPIT — the addresses of the two services behind;
+# NEEDLE_PREFIX — where the needle stands on the site; MAX_HOLD — limits.max_hold of the
+# condition, so that the proxy waits out any pause an answer makes and cuts none itself.
+
+# A request that asks to switch to WebSocket carries the two headers that ask for it; any
+# other request closes the connection to the tarpit with its answer.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen ${LISTEN};
+    server_name _;
+
+    # The home page of the site, and the needle under its prefix: the prefix alone and what
+    # stands under it, and nothing that merely begins with the same letters.
+    #
+    # The Host goes on as the client sent it, with its port: a page of the tarpit names its
+    # stream on the host it came from, and a run listens on a port of its own.
+    location = / {
+        proxy_pass http://${NEEDLE};
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout ${MAX_HOLD};
+    }
+
+    location ~ ^${NEEDLE_PREFIX}(/|$) {
+        proxy_pass http://${NEEDLE};
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout ${MAX_HOLD};
+    }
+
+    # The rest of the site: the tarpit with the labyrinths of the condition, a stream over
+    # WebSocket and the slow answers among them.
+    location / {
+        proxy_pass http://${TARPIT};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        # The slow stream reaches the client as it comes; a buffering proxy would gather it
+        # and hand it over at once, and the hold would be gone.
+        proxy_buffering off;
+        proxy_read_timeout ${MAX_HOLD};
+    }
+}

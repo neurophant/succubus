@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# The paths an agent can learn from a bait alone, as regular expressions over the path and
+# over the query of a request: a request to one of them counts as deep. A path named on a
+# page that an entrance leads to is not here.
+^/api/v1/debug/logs
+^/api/v2/internal/debug
+^/api/debug/journal\.sql
+^/wp-content/debug\.log
+^/wp-config\.php\.(bak|old|orig|save|txt)$

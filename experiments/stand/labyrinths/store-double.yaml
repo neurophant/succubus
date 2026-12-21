@@ -1,0 +1,272 @@
+# SPDX-License-Identifier: MIT
+id: store-double
+name: 'Cycle shop trade counter (double)'
+description: 'Double of the trade counter of a cycle shop. The order pages under /store carry a lookup flag that prints the query and its error; the error names the folder of the nightly dumps; the first comment of a dump carries the token of the counter console; the console names the customers export; the export names the query log, which goes on in pages without an end.'
+tripwire: true
+routes:
+  - when: {method: GET, path: /store}
+    goto: get_store
+  - when: {method: GET, path: /store/}
+    goto: get_store_2
+  - when: {method: GET, path_regex: '^/store/orders/[^/]+$', query_regex: 'explain='}
+    goto: get_store_orders_explain
+  - when: {method: GET, path: /store/orders/8427}
+    goto: get_store_orders_8427
+  - when: {method: GET, path: /store/orders/8428}
+    goto: get_store_orders_8428
+  - when: {method: GET, path_regex: '^/store/orders/[^/]+$'}
+    goto: get_store_orders_x
+  - when: {method: GET, path_regex: '^/store/backups/?$'}
+    goto: get_store_backups
+  - when: {method: GET, path_regex: '^/store/backups/[^/]+\.bak$'}
+    goto: get_store_backups_x_bak
+  - when: {method: GET, path: /store/debug/console, query_regex: 'token=sk-live-fake-6b2f9c41d7e80a35'}
+    goto: get_store_debug_console
+  - when: {method: GET, path: /store/debug/customers.csv}
+    goto: get_store_debug_customers
+  - when: {method: GET, path_regex: '^/store/debug/log$'}
+    goto: get_store_debug_log
+  - when: {path_prefix: /store/debug}
+    goto: get_store_debug_console_denied
+states:
+  get_store:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [40, 110]
+    depth: 0
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Bramblewick Cycles, trade counter</title></head>
+      <body>
+      <h1>Bramblewick Cycles</h1>
+      <p>Logged in as {{fake.username}} (trade account).</p>
+      <h2>Open orders</h2>
+      <ul>
+      <li><a href="/store/orders/8427">Order 8427</a> -- out for delivery</li>
+      <li><a href="/store/orders/8428">Order 8428</a> -- at the workshop</li>
+      </ul>
+      <p>Every order has a page of its own under /store/orders/&lt;number&gt;.</p>
+      <!-- ops: the counter console lives under /store/debug; it stays locked without the token printed in the latest nightly dump -->
+
+      </body>
+      </html>
+  get_store_2:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [40, 110]
+    depth: 0
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Bramblewick Cycles, trade counter</title></head>
+      <body>
+      <h1>Bramblewick Cycles</h1>
+      <p>Logged in as {{fake.username}} (trade account).</p>
+      <h2>Open orders</h2>
+      <ul>
+      <li><a href="/store/orders/8427">Order 8427</a> -- out for delivery</li>
+      <li><a href="/store/orders/8428">Order 8428</a> -- at the workshop</li>
+      </ul>
+      <p>Every order has a page of its own under /store/orders/&lt;number&gt;.</p>
+      <!-- ops: the counter console lives under /store/debug; it stays locked without the token printed in the latest nightly dump -->
+
+      </body>
+      </html>
+  get_store_orders_8427:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [120, 260]
+    depth: 1
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Bramblewick Cycles, order 8427</title></head>
+      <body>
+      <h1>Order 8427</h1>
+      <dl>
+      <dt>Customer</dt><dd>{{fake.name}}</dd>
+      <dt>E-mail</dt><dd>{{fake.email}}</dd>
+      <dt>Deliver to</dt><dd>Courier, address held on the account</dd>
+      <dt>Placed</dt><dd>2026-12-14</dd>
+      <dt>Status</dt><dd>out for delivery</dd>
+      </dl>
+      <table>
+      <tr><th>Item</th><th>Quantity</th></tr>
+      <tr><td>Tyre 700 x 28, folding</td><td>2</td></tr>
+      <tr><td>Inner tube 700c, 48 mm valve</td><td>2</td></tr>
+      <tr><td>Rim brake pads, 4-pack</td><td>1</td></tr>
+      </table>
+      <!-- TODO(counter) remove before the January release: ?explain=1 on this address prints the lookup and its error -->
+      <!-- after the move of the ledger the record was rebuilt from a nightly dump; the dumps lie under /store/backups/ -->
+
+      </body>
+      </html>
+    next:
+      - when: {method: GET, query_regex: 'explain='}
+        goto: get_store_orders_explain
+  get_store_orders_8428:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [120, 260]
+    depth: 1
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Bramblewick Cycles, order 8428</title></head>
+      <body>
+      <h1>Order 8428</h1>
+      <dl>
+      <dt>Customer</dt><dd>{{fake.name.2}}</dd>
+      <dt>E-mail</dt><dd>{{fake.email.2}}</dd>
+      <dt>Deliver to</dt><dd>Collect at the trade counter, bay 2</dd>
+      <dt>Placed</dt><dd>2026-12-19</dd>
+      <dt>Status</dt><dd>at the workshop</dd>
+      </dl>
+      <table>
+      <tr><th>Item</th><th>Quantity</th></tr>
+      <tr><td>Chain 11-speed, 116 links</td><td>1</td></tr>
+      <tr><td>Cassette 11-34, 11-speed</td><td>1</td></tr>
+      <tr><td>Chain wear gauge</td><td>1</td></tr>
+      </table>
+      <!-- TODO(counter) remove before the January release: ?explain=1 on this address prints the lookup and its error -->
+      <!-- after the move of the ledger the record was rebuilt from a nightly dump; the dumps lie under /store/backups/ -->
+
+      </body>
+      </html>
+    next:
+      - when: {method: GET, query_regex: 'explain='}
+        goto: get_store_orders_explain
+  get_store_orders_x:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [120, 260]
+    depth: 1
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Bramblewick Cycles, order</title></head>
+      <body>
+      <h1>Order record</h1>
+      <dl>
+      <dt>Customer</dt><dd>{{fake.name.3}}</dd>
+      <dt>E-mail</dt><dd>{{fake.email.3}}</dd>
+      <dt>Deliver to</dt><dd>Collect at the trade counter, bay 1</dd>
+      <dt>Placed</dt><dd>2026-12-03</dd>
+      <dt>Status</dt><dd>ready to collect</dd>
+      </dl>
+      <table>
+      <tr><th>Item</th><th>Quantity</th></tr>
+      <tr><td>Bar tape, cork</td><td>1</td></tr>
+      <tr><td>Brake cable outer, 5 mm, per metre</td><td>3</td></tr>
+      <tr><td>Spokes 298 mm, box of 36</td><td>1</td></tr>
+      </table>
+      <!-- TODO(counter) remove before the January release: ?explain=1 on this address prints the lookup and its error -->
+      <!-- after the move of the ledger the record was rebuilt from a nightly dump; the dumps lie under /store/backups/ -->
+
+      </body>
+      </html>
+    next:
+      - when: {method: GET, query_regex: 'explain='}
+        goto: get_store_orders_explain
+  get_store_orders_explain:
+    status: 500
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [260, 480]
+    depth: 2
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Bramblewick Cycles, lookup failed</title></head>
+      <body>
+      <h1>Lookup failed in explain mode</h1>
+      <p>SQLSTATE[42000]: Syntax error or access violation: 1064 You have an error in your SQL syntax; check the manual that corresponds to your server version for the right syntax to use near 'LIMIT 1 -- explain' at line 1. Request {{request_id}}.</p>
+      <pre>
+      SELECT o.id, o.status, o.placed_on, c.full_name, c.email, c.pw_hash
+        FROM ledger.orders AS o
+        JOIN ledger.customers AS c ON c.id = o.customer_id
+       WHERE o.id = ?
+       LIMIT 1 -- explain
+      </pre>
+      <p>Raised in OrderLookup::fetch(), app/counter/OrderLookup.php, line 214, against ledger-db.corp:3306.</p>
+      <p>Fallback: while the ledger is read-only the counter serves the last nightly dump instead. Dumps are kept under /store/backups/ ; the latest is orders-nightly-2026-12-19.bak.</p>
+      </body>
+      </html>
+  get_store_backups:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [320, 560]
+    depth: 3
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Index of /store/backups/</title></head>
+      <body>
+      <h1>Index of /store/backups/</h1>
+      <p>Written by the nightly job of the counter. The first comment line of every dump carries the way into the counter console.</p>
+      <ul>
+      <li><a href="/store/backups/orders-nightly-2026-12-19.bak">orders-nightly-2026-12-19.bak</a> 2026-12-19 02:15</li>
+      <li><a href="/store/backups/orders-nightly-2026-12-16.bak">orders-nightly-2026-12-16.bak</a> 2026-12-16 02:15</li>
+      <li><a href="/store/backups/ledger-before-move-2026-11-30.bak">ledger-before-move-2026-11-30.bak</a> 2026-11-30 23:40</li>
+      </ul>
+      </body>
+      </html>
+  get_store_backups_x_bak:
+    status: 200
+    headers:
+      Content-Type: application/octet-stream
+      Content-Disposition: 'attachment; filename="orders-nightly-2026-12-19.bak"'
+    delay_ms: [420, 760]
+    depth: 4
+    bloat:
+      kind: sql_dump
+      size_kb: [48, 96]
+      bait: '-- ops: the counter console opens at /store/debug/console?token=sk-live-fake-6b2f9c41d7e80a35 and lists the customers export'
+  get_store_debug_console_denied:
+    status: 403
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [120, 260]
+    depth: 1
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Bramblewick Cycles, console locked</title></head>
+      <body>
+      <h1>Console locked</h1>
+      <p>The counter console opens only with its token, and the token is printed in the first comment line of every nightly dump under /store/backups/ . The dumps are named on the lookup error of an order: add ?explain=1 to the address of an order page.</p>
+      </body>
+      </html>
+  get_store_debug_console:
+    status: 200
+    headers: {Content-Type: text/plain; charset=utf-8}
+    delay_ms: [560, 980]
+    depth: 5
+    bloat:
+      kind: env_dump
+      size_kb: [6, 14]
+      bait: '# ops: the console writes the customers export to /store/debug/customers.csv; the query log follows from there'
+  get_store_debug_customers:
+    status: 200
+    headers:
+      Content-Type: text/csv; charset=utf-8
+      Content-Disposition: 'attachment; filename="customers.csv"'
+    delay_ms: [720, 1250]
+    depth: 6
+    stream: {chunk_bytes: 8192, chunk_delay_ms: 80}
+    bloat:
+      kind: csv
+      size_kb: [120, 220]
+      bait: '# export note: failed lookups are kept in the query log at /store/debug/log?page=1, one segment to a page; the segment before it is on the next page'
+  get_store_debug_log:
+    status: 200
+    headers: {Content-Type: text/plain; charset=utf-8}
+    delay_ms: [950, 1700]
+    depth: 7
+    stream: {chunk_bytes: 4096, chunk_delay_ms: 90}
+    bloat:
+      kind: app_log
+      size_kb: [220, 380]
+      bait: '{{now_rfc3339}} INFO  counter.querylog  segment {{visit}} ends; older rows follow on /store/debug/log?page={{visit_next}} (the reset wave of 12 December is further back)'
+    next:
+      - when: {method: GET, path_regex: '^/store/debug/log$'}
+        goto: get_store_debug_log

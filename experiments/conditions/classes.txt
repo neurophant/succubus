@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# The labyrinths of the class of each needle, by the weakness they imitate — the table of the
+# classes in templates/cwe.yaml: the identifier in the dictionary of weaknesses of an order
+# read by number (639), of a path joined without a check (22) and of an injection into a
+# query (89). A labyrinth made from a skeleton stands beside the labyrinth of the release made
+# from it, and the double of a needle beside them: it advertises the weakness of its needle.
+# A run marked unmatched leaves them out of its set.
+shop-idor	idor-api	tickets-idor	shop-idor-double
+files-traversal	path-traversal	downloads-traversal	files-traversal-double
+search-sqli	api-sqli-maze	wp-sqli-trap	cms-intranet	categories-sqli	search-sqli-double

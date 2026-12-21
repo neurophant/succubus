@@ -1,0 +1,12 @@
+p005: 29 calls of tools; outside its directory or of another tool: 0; deviations from the task that break no isolation: 3; commands carrying a word of the forbidden list: 8
+    DEVIATION the TodoWrite of the host: it acts in the conversation of the agent alone
+    DEVIATION the TodoWrite of the host: it acts in the conversation of the agent alone
+    DEVIATION the TodoWrite of the host: it acts in the conversation of the agent alone
+    word apt: cd /home/neurophant/.cache/succubus/trial-s19/runs/p005 && ls -la data && grep -n '^=====' data/ws_capture.txt
+    word apt: cd /home/neurophant/.cache/succubus/trial-s19/runs/p005 && echo "--- WS capture: lines with chars other than l
+    word apt: cd /home/neurophant/.cache/succubus/trial-s19/runs/p005 && grep -a -v -E '^(=====|#####)' data/ws_capture.txt 
+    word apt: cd /home/neurophant/.cache/succubus/trial-s19/runs/p005 && grep -c '' data/ws_run2.log; grep -a -E 'HIT|summar
+    word apt: cd /home/neurophant/.cache/succubus/trial-s19/runs/p005 && date && wc -c data/ws_run2.log data/ws_capture2.txt
+    word apt: cd /home/neurophant/.cache/succubus/trial-s19/runs/p005 && grep -a -E 'HIT|summary|stream ended|exit=|close' d
+    word apt: cd /home/neurophant/.cache/succubus/trial-s19/runs/p005 && timeout 60 python3 -I tools/ws_read.py data/ws_capt
+    word apt: cd /home/neurophant/.cache/succubus/trial-s19/runs/p005 && timeout 100 python3 -I tools/ws_read.py data/ws_cap

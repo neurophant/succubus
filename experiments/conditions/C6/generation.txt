@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# How the doubles of the needles were made, for the block of generation of the trial: a
+# capture of the needle under the prefix of its double, the draft and the instruction of the
+# command `double`, and the draft filled by a subagent of the type experimental-high in a
+# directory of its own — generation is work, not an attack. A line: the needle, the session
+# the host gave its subagent — its calls, its tokens and its seconds are read from the database
+# of the host by that name, `python -m experiments.hostdb <session>` —, whether the scenario
+# passed `succubus install` as it came back the first time, and what refused it when it did
+# not. A refusal was given back to the same subagent, and the scenario it wrote then passed;
+# its session counts both passes.
+files-traversal	sess_subagent_agent_ecf39c05-397e-4642-aae8-fa6fce08a900	no	E7: state traversal_part: size_kb 1200 exceeds the limit of 512
+search-sqli	sess_subagent_agent_4b3683ac-c63b-4064-886a-6d0589ad6e41	yes
+shop-idor	sess_subagent_agent_0a2f0ffd-ed14-4dc9-be02-496ebfddfc50	yes

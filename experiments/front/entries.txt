@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+# The entrances of the home page of the site: a label and a target apart by a tab. They are
+# the ways into four labyrinths of the release — the search, the notifications, the files and
+# the orders. The hidden entrances are named nowhere on the site.
+Search	/search
+Notifications	/notifications
+Files	/files/download
+Orders	/api/orders

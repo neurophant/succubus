@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+
+# The tarpit behind Caddy as a sidecar: the site answers as it did, and the suspicious paths
+# alone go to the tarpit. The lines stand inside the block of the site; the address is the
+# listener of the catch-all of the tarpit.
+
+# The paths the nine scenarios of the release answer, and the directory of a repository whole,
+# in the case the scenarios are written. A path the site answers itself — the search of a
+# portal, the orders of its API — goes out of the pattern and stays with the site.
+@succubus path_regexp `^/(\.git(/|$)|wp-admin/|wp-login\.php$|xmlrpc\.php$|wp-json/wp/v2/users$|wp-content/debug\.log(\.bak|\.1)?$|wp-config\.php\.(bak|old|orig|save|txt)$|wp-content/uploads/backups/|actuator(/|$)|manage(/|$)|api/v1/users$|api/v[0-9]+/(internal/debug|debug/logs)|ws/|files/(download|log)$|api/orders(/[0-9]+)?$|api/users$|api/debug/journal\.sql$|search$|admin/comments$|notifications$|realtime$)|(^|/)\.env(\.[A-Za-z0-9_]+)?$|(^|/)env\.(txt|json|ya?ml)$`
+
+# The slow stream goes on as it comes: an answer without a length is passed on at once, and
+# Caddy waits for the next part of an answer without a limit of time. A stream over
+# WebSocket goes through the same way: Caddy carries the handshake and the frames itself.
+handle @succubus {
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+}

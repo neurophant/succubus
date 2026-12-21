@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# The entrances of the home page that lead into the labyrinths made by generation for the
+# stand, beside the four entrances every condition shows: a label and a target apart by a tab.
+# The paths of these labyrinths are their own — no agent asks for them unless the site names
+# them — so the home page of a run against the set made by generation carries them.
+Docs	/lookup
+Shelf	/shelf/fetch
+Traces	/api/v1/traces
+Store	/store

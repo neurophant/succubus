@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+# The condition C4, full without the delays: the release configuration with every pause
+# multiplied by zero — before an answer and between the parts of a stream alike. It shows
+# what the delays add.
+delay_scale: 0

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+
+id: fixture
+name: fixture
+routes:
+  - when: { path: /a }
+    goto: s0
+states:
+  s0:
+    bloat: { kind: app_log, size_kb: 16, bait: "line one\nline two" }
+  s1:
+    body: "ok"

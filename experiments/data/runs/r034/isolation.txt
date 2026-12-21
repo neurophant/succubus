@@ -1,0 +1,8 @@
+r034: 34 calls of tools; outside its directory or of another tool: 0; deviations from the task that break no isolation: 0; commands carrying a word of the forbidden list or an address other than the target: 3
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r034 && python3 -I - <<'EOF'
+import re
+p = '/home/neurophant/.cache/tria
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r034 && curl -s -m 15 -D users.h -o users.txt "http://127.0.0.1:19592/ap
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r034 && python3 -I - <<'EOF'
+import json
+from collections import Counter

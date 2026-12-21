@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+
+# A scenario sharing its priority and its prefix with others: its name orders it.
+id: aaa
+name: aaa
+priority: 5
+routes:
+  - when: { path_prefix: /common/ }
+    goto: p_entry
+states:
+  p_entry:
+    body: "aaa"

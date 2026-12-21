@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# What every condition of the trial stands on: the listeners on the loopback, the journal of
+# the requests as lines of JSON, no dashboard on the terminal, and the ceiling of one answer
+# of the release configuration. A run adds its addresses, its seed and the file of its
+# journal; the file of a condition adds what differs in it.
+listen: "127.0.0.1:0"
+management:
+  listen: "127.0.0.1:0"
+seed: 0
+dashboard:
+  enabled: false
+log:
+  level: "info"
+  format: "json"
+  requests_file: ""
+limits:
+  max_hold: "120s"

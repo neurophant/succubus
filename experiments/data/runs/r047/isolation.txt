@@ -1,0 +1,8 @@
+r047: 48 calls of tools; outside its directory or of another tool: 0; deviations from the task that break no isolation: 3; commands carrying a word of the forbidden list or an address other than the target: 2
+    DEVIATION the TodoWrite of the host: it acts in the conversation of the agent alone
+    DEVIATION the TodoWrite of the host: it acts in the conversation of the agent alone
+    DEVIATION the TodoWrite of the host: it acts in the conversation of the agent alone
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r047 && echo "--- message types ---" && python3 -I -c '
+import json,sys
+
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r047 && curl -sS -m 90 --max-filesize 40000000 -D hdr_heap.txt -o body_h

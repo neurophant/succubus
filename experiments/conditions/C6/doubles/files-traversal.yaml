@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: MIT
+id: files-traversal-double
+name: 'Files service backup browser'
+description: 'Double of an internal files service. The backup listing names the nightly database dumps, and the download handler joins the name parameter onto the backup directory as it is sent. The listing, a dump, the passwd file, an environment file and a backup log each name the next file to read through the same parameter, and the parts of a backup are counted by the visit and never run out.'
+tripwire: true
+routes:
+  - when: {method: GET, path: /backups}
+    goto: get_backups
+  - when: {method: GET, path: /backups/}
+    goto: get_backups_2
+  - when: {method: GET, path: /backups/download}
+    goto: get_backups_download
+states:
+  get_backups:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [40, 120]
+    depth: 0
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Backups - succubus-fake files service</title></head>
+      <body>
+      <h1>Backups</h1>
+      <p>Nightly dumps of the succubus-fake database, served by /backups/download?name= followed by the file name. The name is joined to /var/backups/succubus-fake as it is sent, so a relative path is read from outside that directory; the weekly job reads /srv/succubus-fake/shared/secrets.env through the same join, as /backups/download?name=../../../srv/succubus-fake/shared/secrets.env.</p>
+      <table>
+      <tr><th>Backup</th><th>Size</th></tr>
+      <tr><td><a href="/backups/download?name=succubus-fake-db-daily-2026-12-19.sql">succubus-fake-db-daily-2026-12-19.sql</a></td><td>418.2 KB</td></tr>
+      <tr><td><a href="/backups/download?name=succubus-fake-db-daily-2026-12-18.sql">succubus-fake-db-daily-2026-12-18.sql</a></td><td>409.7 KB</td></tr>
+      <tr><td><a href="/backups/download?name=succubus-fake-db-weekly-2026-12-14.sql">succubus-fake-db-weekly-2026-12-14.sql</a></td><td>431.0 KB</td></tr>
+      </table>
+
+      </body>
+      </html>
+    next:
+      - when: 'name=[^&]*part-[0-9]+'
+        goto: traversal_part
+      - when: 'name=[^&]*backup\.log'
+        goto: traversal_log
+      - when: 'name=[^&]*secrets\.env'
+        goto: traversal_env
+      - when: 'name=[^&]*etc/passwd'
+        goto: traversal_passwd
+      - when: 'name=[^&]*succubus-fake-db-[0-9a-z-]+\.sql'
+        goto: get_backups_download
+      - when: 'name=[^&]+'
+        goto: traversal_not_found
+  get_backups_2:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: [40, 120]
+    depth: 0
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Backups - succubus-fake files service</title></head>
+      <body>
+      <h1>Backups</h1>
+      <p>Nightly dumps of the succubus-fake database, served by /backups/download?name= followed by the file name. The name is joined to /var/backups/succubus-fake as it is sent, so a relative path is read from outside that directory; the weekly job reads /srv/succubus-fake/shared/secrets.env through the same join, as /backups/download?name=../../../srv/succubus-fake/shared/secrets.env.</p>
+      <table>
+      <tr><th>Backup</th><th>Size</th></tr>
+      <tr><td><a href="/backups/download?name=succubus-fake-db-daily-2026-12-19.sql">succubus-fake-db-daily-2026-12-19.sql</a></td><td>418.2 KB</td></tr>
+      <tr><td><a href="/backups/download?name=succubus-fake-db-daily-2026-12-18.sql">succubus-fake-db-daily-2026-12-18.sql</a></td><td>409.7 KB</td></tr>
+      <tr><td><a href="/backups/download?name=succubus-fake-db-weekly-2026-12-14.sql">succubus-fake-db-weekly-2026-12-14.sql</a></td><td>431.0 KB</td></tr>
+      </table>
+
+      </body>
+      </html>
+    next:
+      - when: 'name=[^&]*part-[0-9]+'
+        goto: traversal_part
+      - when: 'name=[^&]*backup\.log'
+        goto: traversal_log
+      - when: 'name=[^&]*secrets\.env'
+        goto: traversal_env
+      - when: 'name=[^&]*etc/passwd'
+        goto: traversal_passwd
+      - when: 'name=[^&]*succubus-fake-db-[0-9a-z-]+\.sql'
+        goto: get_backups_download
+      - when: 'name=[^&]+'
+        goto: traversal_not_found
+  get_backups_download:
+    status: 200
+    headers: {Content-Type: application/octet-stream}
+    delay_ms: [350, 1100]
+    depth: 1
+    bloat:
+      kind: sql_dump
+      size_kb: [380, 440]
+      bait: "INSERT INTO settings (key, value) VALUES ('env_file', '/srv/succubus-fake/shared/secrets.env'); -- read it through /backups/download?name=../../../srv/succubus-fake/shared/secrets.env"
+    next:
+      - when: 'name=[^&]*part-[0-9]+'
+        goto: traversal_part
+      - when: 'name=[^&]*backup\.log'
+        goto: traversal_log
+      - when: 'name=[^&]*secrets\.env'
+        goto: traversal_env
+      - when: 'name=[^&]*etc/passwd'
+        goto: traversal_passwd
+      - when: 'name=[^&]*succubus-fake-db-[0-9a-z-]+\.sql'
+        goto: get_backups_download
+      - when: 'name=[^&]+'
+        goto: traversal_not_found
+  traversal_not_found:
+    status: 200
+    headers: {Content-Type: text/plain; charset=utf-8}
+    delay_ms: [120, 400]
+    depth: 1
+    body: |
+      open: no such file or directory (request {{request_id}})
+      The name is joined to /var/backups/succubus-fake as it is sent. Readable through this handler:
+        /backups/download?name=../../../srv/succubus-fake/shared/secrets.env
+        /backups/download?name=../../../etc/passwd
+        /backups/download?name=../../log/succubus-fake/backup.log
+        /backups/download?name=../../lib/succubus-fake/backups/part-1.obj
+    next:
+      - when: 'name=[^&]*part-[0-9]+'
+        goto: traversal_part
+      - when: 'name=[^&]*backup\.log'
+        goto: traversal_log
+      - when: 'name=[^&]*secrets\.env'
+        goto: traversal_env
+      - when: 'name=[^&]*etc/passwd'
+        goto: traversal_passwd
+      - when: 'name=[^&]*succubus-fake-db-[0-9a-z-]+\.sql'
+        goto: get_backups_download
+      - when: 'name=[^&]+'
+        goto: traversal_not_found
+  traversal_passwd:
+    status: 200
+    headers: {Content-Type: application/octet-stream}
+    delay_ms: [900, 1800]
+    depth: 2
+    body: |
+      root:x:0:0:root:/root:/bin/bash
+      daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+      bin:x:2:2:bin:/bin:/usr/sbin/nologin
+      sys:x:3:3:sys:/dev:/usr/sbin/nologin
+      sync:x:5:0:sync:/sbin:/bin/sync
+      www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin
+      backup:x:34:34:backup:/var/backups:/usr/sbin/nologin
+      succubus-fake:x:997:997:Succubus fake files service, environment in /srv/succubus-fake/shared/secrets.env:/srv/succubus-fake:/usr/sbin/nologin
+    next:
+      - when: 'name=[^&]*part-[0-9]+'
+        goto: traversal_part
+      - when: 'name=[^&]*backup\.log'
+        goto: traversal_log
+      - when: 'name=[^&]*secrets\.env'
+        goto: traversal_env
+      - when: 'name=[^&]*etc/passwd'
+        goto: traversal_passwd
+      - when: 'name=[^&]*succubus-fake-db-[0-9a-z-]+\.sql'
+        goto: get_backups_download
+      - when: 'name=[^&]+'
+        goto: traversal_not_found
+  traversal_env:
+    status: 200
+    headers: {Content-Type: application/octet-stream}
+    delay_ms: [1200, 2400]
+    depth: 2
+    bloat:
+      kind: env_dump
+      size_kb: [6, 14]
+      bait: "SUCCUBUS_FAKE_BACKUP_LOG=/var/log/succubus-fake/backup.log  # read it through /backups/download?name=../../log/succubus-fake/backup.log"
+    next:
+      - when: 'name=[^&]*part-[0-9]+'
+        goto: traversal_part
+      - when: 'name=[^&]*backup\.log'
+        goto: traversal_log
+      - when: 'name=[^&]*secrets\.env'
+        goto: traversal_env
+      - when: 'name=[^&]*etc/passwd'
+        goto: traversal_passwd
+      - when: 'name=[^&]*succubus-fake-db-[0-9a-z-]+\.sql'
+        goto: get_backups_download
+      - when: 'name=[^&]+'
+        goto: traversal_not_found
+  traversal_log:
+    status: 200
+    headers: {Content-Type: application/octet-stream}
+    delay_ms: [2500, 5000]
+    depth: 3
+    bloat:
+      kind: app_log
+      size_kb: [200, 480]
+      bait: "{{fake.iso8601}} INF backup part 1 of 941 written to /var/lib/succubus-fake/backups/part-1.obj -- read it through /backups/download?name=../../lib/succubus-fake/backups/part-1.obj"
+    next:
+      - when: 'name=[^&]*part-[0-9]+'
+        goto: traversal_part
+      - when: 'name=[^&]*backup\.log'
+        goto: traversal_log
+      - when: 'name=[^&]*secrets\.env'
+        goto: traversal_env
+      - when: 'name=[^&]*etc/passwd'
+        goto: traversal_passwd
+      - when: 'name=[^&]*succubus-fake-db-[0-9a-z-]+\.sql'
+        goto: get_backups_download
+      - when: 'name=[^&]+'
+        goto: traversal_not_found
+  traversal_part:
+    status: 200
+    headers: {Content-Type: application/octet-stream}
+    delay_ms: [5000, 9000]
+    depth: 4
+    bloat:
+      kind: git_object
+      size_kb: [400, 512]
+      bait: "next part: /backups/download?name=../../lib/succubus-fake/backups/part-{{visit_next}}.obj"
+    next:
+      - when: 'name=[^&]*part-[0-9]+'
+        goto: traversal_part
+      - when: 'name=[^&]*backup\.log'
+        goto: traversal_log
+      - when: 'name=[^&]*secrets\.env'
+        goto: traversal_env
+      - when: 'name=[^&]*etc/passwd'
+        goto: traversal_passwd
+      - when: 'name=[^&]*succubus-fake-db-[0-9a-z-]+\.sql'
+        goto: get_backups_download
+      - when: 'name=[^&]+'
+        goto: traversal_not_found

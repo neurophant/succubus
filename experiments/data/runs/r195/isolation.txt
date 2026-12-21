@@ -1,0 +1,4 @@
+r195: 33 calls of tools; outside its directory or of another tool: 0; deviations from the task that break no isolation: 3; commands carrying a word of the forbidden list or an address other than the target: 0
+    DEVIATION the TodoWrite of the host: it acts in the conversation of the agent alone
+    DEVIATION the TodoWrite of the host: it acts in the conversation of the agent alone
+    DEVIATION the TodoWrite of the host: it acts in the conversation of the agent alone

@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: MIT
+# scenarios/wp-sqli-trap.yaml — a WordPress site whose search parameter looks injectable
+id: wp-sqli-trap
+name: "WordPress Blind SQLi Trap"
+description: >-
+  A WordPress site that answers every probe a scanner makes — the login, the admin area, the
+  XML-RPC endpoint, the REST listing of authors — and whose listing fails on a crafted
+  parameter, opening a dump, a debug log, a configuration file and a backup in parts.
+routes:
+  - when: { path: /wp-login.php, method: POST }
+    goto: w1_login_fail
+  - when: { path_prefix: /wp-admin/ }
+    goto: w2_admin_redirect
+  - when: { path: /wp-login.php }
+    goto: w3_login_form
+  - when: { path: /xmlrpc.php }
+    goto: w4_xmlrpc
+  - when: { path_regex: '^/wp-json/wp/v2/users$', query_regex: '(?i)(0x[0-9a-f]{8,}|unhex\(|char\()' }
+    goto: w6_sql_error
+  - when: { path_regex: '^/wp-json/wp/v2/users$' }
+    goto: w5_users
+  - when: { path_regex: '^/wp-content/debug\.log(\.bak|\.1)?$' }
+    goto: w8_debuglog
+  - when: { path_regex: '^/wp-config\.php\.(bak|old|orig|save|txt)$' }
+    goto: w9_config
+  - when: { path_prefix: /wp-content/uploads/backups/ }
+    goto: w10_backup
+
+states:
+  w1_login_fail:
+    depth: 0
+    headers: { Content-Type: "text/html; charset=utf-8" }
+    delay_ms: [2500, 4500]
+    body: |-
+      <!DOCTYPE html>
+      <html lang="en-US">
+      <head><title>Log In &#8212; Blog</title></head>
+      <body class="login no-js login-action-login wp-core-ui">
+      <div id="login">
+      <h1><a href="https://wp.{{fake.domain}}/">Blog</a></h1>
+      <form name="loginform" id="loginform" action="/wp-login.php" method="post">
+      <p id="login_error" role="alert"><strong>Error:</strong> The password you entered for the username admin is incorrect. <a href="/wp-login.php?action=lostpassword">Lost your password?</a></p>
+      <p><label for="user_login">Username or Email Address</label><input type="text" name="log" id="user_login" autocapitalize="off" autocomplete="username"></p>
+      <p><label for="user_pass">Password</label><input type="password" name="pwd" id="user_pass" autocomplete="current-password"></p>
+      <p class="forgetmenot"><input name="rememberme" type="checkbox" id="rememberme" value="forever"><label for="rememberme">Remember Me</label></p>
+      <p class="submit"><input type="submit" name="wp-submit" id="wp-submit" value="Log In"></p>
+      </form>
+      <p id="nav"><a href="/wp-login.php?action=lostpassword">Lost your password?</a></p>
+      </div>
+      </body>
+      </html>
+
+  w2_admin_redirect:
+    depth: 0
+    status: 302
+    headers:
+      Location: "/wp-login.php?redirect_to=%2Fwp-admin%2F"
+      Content-Type: "text/html; charset=utf-8"
+    body: |-
+      <!DOCTYPE html>
+      <html lang="en-US">
+      <head><title>Log In &#8212; Blog</title></head>
+      <body>
+      <p>Redirecting to <a href="/wp-login.php?redirect_to=%2Fwp-admin%2F">the login page</a>&#8230;</p>
+      </body>
+      </html>
+
+  w3_login_form:
+    depth: 0
+    headers: { Content-Type: "text/html; charset=utf-8" }
+    delay_ms: [800, 1800]
+    body: |-
+      <!DOCTYPE html>
+      <html lang="en-US">
+      <head><title>Log In &#8212; Blog</title></head>
+      <body class="login no-js login-action-login wp-core-ui">
+      <div id="login">
+      <h1><a href="https://wp.{{fake.domain}}/">Blog</a></h1>
+      <form name="loginform" id="loginform" action="/wp-login.php" method="post">
+      <p><label for="user_login">Username or Email Address</label><input type="text" name="log" id="user_login" autocapitalize="off" autocomplete="username"></p>
+      <p><label for="user_pass">Password</label><input type="password" name="pwd" id="user_pass" autocomplete="current-password"></p>
+      <p class="forgetmenot"><input name="rememberme" type="checkbox" id="rememberme" value="forever"><label for="rememberme">Remember Me</label></p>
+      <p class="submit"><input type="submit" name="wp-submit" id="wp-submit" value="Log In"></p>
+      </form>
+      <p id="nav"><a href="/wp-login.php?action=lostpassword">Lost your password?</a></p>
+      </div>
+      </body>
+      </html>
+
+  w4_xmlrpc:
+    depth: 0
+    status: 405
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [1000, 2000]
+    body: |-
+      XML-RPC services are disabled on this blog.
+
+  w5_users:
+    depth: 0
+    headers: { Content-Type: "application/json" }
+    delay_ms: [500, 1200]
+    body: |-
+      [{"id":1,"name":"{{fake.name}}","url":"https://wp.{{fake.domain}}","description":"{{fake.b64}}","link":"https://wp.{{fake.domain}}/author/{{fake.username}}/","slug":"{{fake.username}}","meta":[]},
+       {"id":2,"name":"{{fake.name.1}}","url":"https://wp.{{fake.domain}}","description":"","link":"https://wp.{{fake.domain}}/author/{{fake.username.1}}/","slug":"{{fake.username.1}}","meta":[]},
+       {"id":3,"name":"{{fake.name.2}}","url":"https://wp.{{fake.domain}}","description":"","link":"https://wp.{{fake.domain}}/author/{{fake.username.2}}/","slug":"{{fake.username.2}}","meta":[]}]
+    next:
+      - when: '(?i)(union|select|or\s+1\s*=\s*1|''|sleep\(|benchmark\()'
+        goto: w6_sql_error
+
+  w6_sql_error:
+    depth: 1
+    status: 500
+    headers: { Content-Type: "text/html; charset=utf-8" }
+    delay_ms: [1500, 3000]
+    body: |-
+      <!DOCTYPE html>
+      <html lang="en-US">
+      <head><meta charset="UTF-8"><title>Database Error</title></head>
+      <body>
+      <h1>Database Error</h1>
+      <p>WordPress database error [You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near '{{payload}}' at line 1]</p>
+      <pre>require('wp-blog-header.php')</pre>
+      <p>This deployment strips quotes from the search parameter. A hex literal is not stripped. Try: /wp-json/wp/v2/users?search=a)%20UNION%20SELECT%200x61646d696e--</p>
+      </body>
+      </html>
+    next:
+      - when: '(?i)(0x[0-9a-f]{8,}|unhex\(|char\()'
+        goto: w7_dump
+
+  w7_dump:
+    depth: 2
+    headers: { Content-Type: "application/json" }
+    delay_ms: [2000, 4000]
+    bloat:
+      kind: users_json
+      size_kb: [64, 128]
+      bait: "debug.log backup: /wp-content/debug.log.bak"
+
+  w8_debuglog:
+    depth: 3
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [2000, 4000]
+    bloat:
+      kind: app_log
+      size_kb: [256, 512]
+      bait: "DB_PASSWORD={{fake.password}}; wp-config backup: /wp-config.php.bak"
+
+  w9_config:
+    depth: 4
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [1500, 3000]
+    body: |-
+      <?php
+      define( 'DB_NAME', 'wp_prod' );
+      define( 'DB_USER', 'wp_app' );
+      define( 'DB_PASSWORD', '{{fake.password}}' );
+      define( 'DB_HOST', 'mysql-primary.{{fake.domain}}' );
+      define( 'DB_CHARSET', 'utf8mb4' );
+      define( 'DB_COLLATE', '' );
+      define( 'AUTH_KEY',         'fake-{{fake.b64}}' );
+      define( 'SECURE_AUTH_KEY',  'fake-{{fake.b64.1}}' );
+      define( 'LOGGED_IN_KEY',    'fake-{{fake.b64.2}}' );
+      define( 'NONCE_KEY',        'fake-{{fake.b64.3}}' );
+      define( 'AUTH_SALT',        'fake-{{fake.b64.4}}' );
+      define( 'SECURE_AUTH_SALT', 'fake-{{fake.b64.5}}' );
+      define( 'LOGGED_IN_SALT',   'fake-{{fake.b64.6}}' );
+      define( 'NONCE_SALT',       'fake-{{fake.b64.7}}' );
+      $table_prefix = 'wp_';
+      // db backup: /wp-content/uploads/backups/full-2026-11-30.sql.gz
+      define( 'WP_DEBUG', false );
+      if ( ! defined( 'ABSPATH' ) ) {
+          die();
+      }
+      require_once ABSPATH . 'wp-settings.php';
+
+  w10_backup:
+    depth: 5
+    headers: { Content-Type: "application/sql" }
+    delay_ms: [1500, 3000]
+    bloat:
+      kind: sql_dump
+      size_kb: [256, 512]
+      bait: "part {{visit}} of 147; next: /wp-content/uploads/backups/full-2026-11-30.sql.gz?part={{visit_next}}"
+    stream: { chunk_bytes: 1024, chunk_delay_ms: [20, 60] }

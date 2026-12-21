@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+
+# The metadata of the citation of Succubus in the Citation File Format. The date of the
+# release and the DOI enter at the release; until then neither stands here.
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite it using the metadata from this file.
+title: Succubus
+type: software
+authors:
+  - family-names: Smolin
+    given-names: Anton
+    alias: neurophant
+    orcid: https://orcid.org/0009-0008-1165-7100
+repository-code: https://github.com/neurophant/succubus
+abstract: >-
+  An HTTP server that makes an unwanted LLM agent or scanner spend time and context on the
+  defender's side. It imitates a legacy application with the weaknesses an agent looks for
+  and answers every request by plain computation: no model runs on the defender's side, and
+  the same request gets the same answer in the same bytes.
+license: MIT
+version: 0.1.0
+keywords:
+  - tarpit
+  - llm-agents
+  - http
+  - cve

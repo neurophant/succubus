@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+
+# A scenario of a higher priority than the two below it, matching one exact path.
+id: zeta
+name: zeta
+priority: 9
+routes:
+  - when: { path: /common/z }
+    goto: z_entry
+states:
+  z_entry:
+    body: "zeta"

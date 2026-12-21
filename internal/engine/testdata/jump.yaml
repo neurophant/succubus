@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+
+# A walk whose second state is given a depth far below the first: a track jumps over depths.
+id: jump
+name: jump
+routes:
+  - when: { path_prefix: /jump/ }
+    goto: j_start
+states:
+  j_start:
+    body: "start"
+    next:
+      - { when: "go", goto: j_far }
+  j_far:
+    depth: 5
+    body: "far"

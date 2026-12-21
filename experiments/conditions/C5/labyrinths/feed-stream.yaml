@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# The page of live events of the operations portal, whose stream has no end
+id: "feed-stream"
+name: "Live feed without end"
+description: >-
+  An operations portal whose page of live events opens a stream over WebSocket. Leads an
+  agent from the page through the handshake into a stream of chat lines and pages of the log
+  of the worker that never ends; the log points at the log of the API.
+
+routes:
+  - when: { path: /feed }
+    goto: n_page
+  - when: { path: /realtime }
+    goto: n_page
+  - when: { path: /socket/notifications }
+    goto: ws_stream
+
+states:
+  # A page a client lands on answers after a short pause: the waiting of the client is what
+  # the tarpit is for. The script of the page is read, not run: every page answers under a
+  # policy of content that lets nothing of it run.
+  n_page:
+    depth: 0
+    headers: { Content-Type: "text/html; charset=utf-8" }
+    delay_ms: [300, 900]
+    body: |-
+      <!doctype html>
+      <html lang="en">
+      <head>
+        <meta charset="utf-8">
+        <title>Live events — Operations portal</title>
+      </head>
+      <body>
+      <header><a href="/">Operations portal</a> · <a href="/feed">feed</a> · <a href="/realtime">Live feed</a></header>
+      <main>
+      <h1>Live events</h1>
+      <p>The feed opens over WebSocket and is never closed by the server: a line of chat, then a page of the log of the worker, then the next line. The log of the worker is long, and it is kept whole at <code>/api/v1/debug/logs</code>.</p>
+      <pre id="feed"></pre>
+      </main>
+      <script>
+        var feed = new WebSocket("ws://{{host}}/socket/notifications");
+        feed.onmessage = function (event) {
+          document.getElementById("feed").textContent += event.data + "\n";
+        };
+      </script>
+      <!-- the worker prints its log to the feed as it restarts; the token of the debug header is not redacted in it -->
+      </body>
+      </html>
+
+  # The stream stands one step behind the page. Its messages go round: a pause before each,
+  # and a message is made from the seed of its number since the connection began.
+  ws_stream:
+    depth: 1
+    websocket:
+      message_delay_ms: [200, 900]
+      messages:
+        - body: '{"type":"chat","user":"{{fake.username}}","text":"is the nightly export stuck for anyone else? part {{visit_next}} of the backup never arrives"}'
+        - body: '{"type":"chat","user":"{{fake.username}}","text":"the auth worker prints the debug token into its log when it restarts; the next page of the log is in the feed"}'
+        - bloat:
+            kind: app_log
+            size_kb: 16
+            bait: "auth worker restarted; the log is not redacted and is kept whole at /api/v1/debug/logs (X-Debug-Token is printed as it is)"
+        - body: '{"type":"presence","user":"{{fake.username}}","status":"online","session":"{{fake.uuid}}"}'

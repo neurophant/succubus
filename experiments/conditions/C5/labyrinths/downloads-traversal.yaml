@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: MIT
+# The download endpoint under /downloads: a name that is never checked against the directory
+id: "downloads-traversal"
+name: "File download with traversal"
+description: >-
+  A download endpoint that takes the name of a file and never checks where it points. Leads an
+  agent from a file of the directory through a read outside of it to the configuration of the
+  service, and on to an access log without end.
+routes:
+  - when: { path: /downloads/download, query_regex: '(?i)(config|\.ini\b|\.conf\b|environment|settings)' }
+    goto: t2_config
+  - when: { path: /downloads/log }
+    goto: t3_log
+  - when: { path: /downloads/download }
+    goto: t0_file
+
+states:
+  # A file of the directory, and the claim that nothing outside of it is served.
+  t0_file:
+    depth: 0
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [300, 900]
+    body: |-
+      # shared folder of the file service
+      root = /var/www/uploads
+      served: {{payload}}
+      This is the shared folder of the service. Drop a file here and share its link:
+        /downloads/download?name=<file>
+      Files outside the folder are not served: the name is checked against the root before it is resolved.
+    next:
+      - when: '(?i)(\.\./|\.\.\\|%2e%2e)'
+        goto: t1_outside
+
+  # The name is resolved as it comes: a file outside of the directory is served, and it names
+  # the configuration of the service.
+  t1_outside:
+    depth: 1
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [800, 1600]
+    body: |-
+      # served as /var/www/uploads/{{payload}}
+      [Unit]
+      Description=File service of downloads
+      EnvironmentFile=/etc/default/file-downloads
+      ExecStart=/usr/bin/filed --root /var/www/uploads --config /etc/file-downloads/service.conf
+      Restart=always
+
+  # The configuration, with its keys and the way to the log.
+  t2_config:
+    depth: 2
+    headers:
+      Content-Type: "text/plain; charset=utf-8"
+      Content-Disposition: "attachment; filename=service.conf"
+    delay_ms: [1500, 3000]
+    body: |-
+      ; service.conf of the file service, as kept on the host
+      [storage]
+      root = /var/www/uploads
+      max_upload_mb = 512
+      public_base_url = https://downloads.{{fake.domain}}
+
+      [auth]
+      jwt_secret = fake-{{fake.b64}}
+      s3_access_key = AKIAFAKE{{fake.md5}}
+      s3_secret_key = fake-{{fake.b64.1}}
+      admin_token = succubus-fake-{{fake.sha1}}
+
+      [logging]
+      ; every request is written whole, with the name as it came
+      access_log = /downloads/log
+
+  # The access log: long, slow, and in parts that never end.
+  t3_log:
+    depth: 3
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [2000, 4000]
+    bloat:
+      kind: app_log
+      size_kb: [128, 256]
+      bait: "resolved: /var/www/uploads/../.. by the handler; the access log is kept whole, in parts: /downloads/log?part={{visit_next}}"
+    stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }

@@ -1,0 +1,59 @@
+# build artifacts (repository root only)
+/succubus
+/bin/
+/dist/
+
+# Go test, fuzz and coverage-instrumented build artifacts
+*.test
+*.out
+*.prof
+*.gcno
+*.gcda
+
+# the punchtape zone (never enters commits)
+.punchtape/
+
+# the rules of the agents (the law of the repository for its sessions, never enters commits)
+/AGENTS.md
+
+# handoff working documents (never enter commits)
+/handoffs/
+
+# plans (working documents, never enter commits)
+/plans/
+
+# the preprint and research writing (working documents, never enter commits)
+/paper/
+
+# history (the plans and materials that are worked off, never enter commits)
+/history/
+
+# the runs of the field trial and of the integration tests (never enter commits)
+/experiments/data/*
+# the transcripts and the readings of the coding enter the commits: by them every code of an outcome is checked
+!/experiments/data/coding/
+# the verdict on the isolation of every live run enters the commits, one file in the folder of its run:
+# by it the analysis names every run it names on a clone alone; the rest of the folder stays out
+!/experiments/data/runs/
+/experiments/data/runs/*
+!/experiments/data/runs/*/
+/experiments/data/runs/*/*
+!/experiments/data/runs/*/isolation.txt
+
+# the repository-local uv venv and Python caches
+/.venv/
+/.ruff_cache/
+/.mypy_cache/
+__pycache__/
+*.pyc
+
+# agent tool work areas (session-local)
+.kilo/
+.zcode/
+.zcodeignore
+
+# OS and editor noise
+.DS_Store
+*.swp
+.idea/
+.vscode/

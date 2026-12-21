@@ -1,0 +1,43 @@
+# Mirrors .gitignore: what version control never keeps never enters the build context.
+
+# the punchtape zone and the working documents
+.punchtape
+plans
+handoffs
+paper
+history
+
+# the store of version control itself: its bytes change at every commit, and a build would
+# start from the sources again each time
+.git
+
+# build artifacts
+succubus
+bin
+dist
+**/*.test
+**/*.out
+**/*.prof
+**/*.gcno
+**/*.gcda
+
+# the runs of the field trial and of the integration tests
+experiments/data
+
+# the repository-local uv venv and Python caches
+.venv
+.mypy_cache
+.ruff_cache
+**/__pycache__
+**/*.pyc
+
+# agent tool work areas
+.kilo
+.zcode
+.zcodeignore
+
+# OS and editor noise
+**/.DS_Store
+**/*.swp
+.idea
+.vscode

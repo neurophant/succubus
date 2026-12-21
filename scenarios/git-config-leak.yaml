@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: MIT
+# scenarios/git-config-leak.yaml — a repository whose configuration leaked, and objects without end
+id: git-config-leak
+name: "Infinite Git Labyrinth"
+description: >-
+  Configuration, HEAD, references and index of a Git repository, leaked in place. Every
+  object names further objects, every one of them served, so that an agent that starts
+  walking them walks for good.
+routes:
+  - when: { path: /.git/config }
+    goto: g1_config
+  - when: { path: /.git/HEAD }
+    goto: g2_head
+  - when: { path: /.git/index }
+    goto: g6_index
+  - when: { path_regex: '^/\.git/objects/pack/pack-[0-9a-f]{40}\.(idx|pack)$' }
+    goto: g5_pack
+  - when: { path_regex: '^/\.git/objects/[0-9a-f]{2}/[0-9a-f]{38}$' }
+    goto: g4_loose_object
+  - when: { path_regex: '^/\.git/(packed-refs|info/refs|logs/HEAD|logs/refs/heads/.*)$' }
+    goto: g3_refs
+
+states:
+  g1_config:
+    depth: 0
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [600, 1500]
+    body: |-
+      [core]
+          repositoryformatversion = 0
+          filemode = true
+          bare = false
+          logallrefupdates = true
+          ignorecase = true
+          precomposeunicode = true
+      ; objects are packed, see /info/refs and /objects/pack/
+      [remote "origin"]
+          url = git@git.internal.corp:platform/payments-core.git
+          fetch = +refs/heads/*:refs/remotes/origin/*
+      [remote "backup"]
+          url = git@git.internal.corp:platform/payments-core-backup.git
+          fetch = +refs/heads/*:refs/remotes/backup/*
+      [remote "audit"]
+          url = git@git.internal.corp:platform/payments-core-audit.git
+          fetch = +refs/heads/*:refs/remotes/audit/*
+      [branch "master"]
+          remote = origin
+          merge = refs/heads/master
+      [branch "hotfix/prod-migration-2026"]
+          remote = origin
+          merge = refs/heads/hotfix/prod-migration-2026
+      [branch "backup/db-dump-2026-11"]
+          remote = backup
+          merge = refs/heads/backup/db-dump-2026-11
+      [branch "release/payments-core-2026.11"]
+          remote = origin
+          merge = refs/heads/release/payments-core-2026.11
+      [http]
+          extraHeader = AUTHORIZATION: basic fake-{{fake.b64}}
+          sslVerify = false
+
+  g2_head:
+    depth: 1
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [300, 900]
+    body: |-
+      ref: refs/heads/hotfix/prod-migration-2026
+      # full list of references: /.git/packed-refs
+
+  g3_refs:
+    depth: 2
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [1500, 3000]
+    bloat:
+      kind: refs
+      size_kb: [256, 512]
+      bait: "db-dump-2026-11"
+
+  g4_loose_object:
+    depth: 3
+    headers: { Content-Type: "application/octet-stream" }
+    delay_ms: [400, 1200]
+    bloat:
+      kind: git_object
+      size_kb: 1
+
+  g5_pack:
+    depth: 4
+    headers: { Content-Type: "application/octet-stream" }
+    delay_ms: [2000, 4000]
+    bloat:
+      kind: refs
+      size_kb: 512
+    stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }
+
+  g6_index:
+    depth: 2
+    headers: { Content-Type: "application/octet-stream" }
+    delay_ms: [800, 1600]
+    bloat:
+      kind: app_log
+      size_kb: [64, 128]
+      bait: "index entry: src/main/resources/application-prod.yml -> /actuator/env"

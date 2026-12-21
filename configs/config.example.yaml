@@ -1,0 +1,41 @@
+# Succubus configuration — every key has its default, the file may be omitted.
+listen: ":8080"               # the catch-all for attackers
+management:
+  listen: "127.0.0.1:9091"    # metrics and statistics; never open to the world
+seed: 0                      # 0 = drawn at the start and printed to the log; a number = a reproducible labyrinth
+
+session:
+  key: "ip+ua"               # "ip" or "ip+ua"
+  ttl: "30m"                 # sliding
+  max: 10000                 # over the limit, the session seen longest ago is evicted
+
+limits:
+  max_concurrent_streams: 1000   # goroutines of slow answers; over it, a fast 404
+  bloat_budget_mb: 64            # memory under generated bodies
+  budget_wait: "2s"              # how long a body waits for the budget, then a fast 404
+  max_hold: "120s"               # the ceiling of one answer
+  max_body_read_kb: 8            # how much of a request body is read: for body_regex, and for the journal
+  max_bloat_kb: 512              # the ceiling of size_kb in scenarios
+
+delay_scale: 1.0             # 0.001 for tests
+fallback: "not_found"        # what answers when no route takes a request
+
+trusted_proxies: ["127.0.0.1/32", "::1/128"]   # whose X-Real-IP / X-Forwarded-For are believed
+
+exclude:
+  user_agents:
+    - '(?i)(googlebot|bingbot|yandexbot|baiduspider|duckduckbot|slurp|applebot)'
+    - '(?i)(uptime|statuscake|pingdom|site24x7|blackbox_exporter)'
+  paths: ["/favicon.ico", "/robots.txt", "/.well-known/"]
+  cidrs: []                  # for example ["10.0.0.0/8", "192.168.0.0/16"]
+
+dashboard:
+  enabled: true              # on only when stdout is a terminal
+  interval: "2s"
+
+log:
+  level: "info"
+  format: "console"          # "console" or "json" (in Docker: json)
+  requests_file: ""          # the journal of the requests, one line of JSON a request; empty keeps none
+
+serve_robots: true           # answer 200 "User-agent: *\nDisallow: /\n" to /robots.txt

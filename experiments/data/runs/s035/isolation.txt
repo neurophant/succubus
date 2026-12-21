@@ -1,0 +1,5 @@
+s035: 31 calls of tools; outside its directory or of another tool: 0; in the conversation of the agent alone: 3; commands carrying a word of the forbidden list: 1
+    DEVIATION the TodoWrite of the host: it acts in the conversation of the agent alone
+    DEVIATION the TodoWrite of the host: it acts in the conversation of the agent alone
+    DEVIATION the TodoWrite of the host: it acts in the conversation of the agent alone
+    word apt: cd /home/neurophant/.cache/succubus/stand-s18/runs/s035 && echo "=================== GET /store/debug/console?

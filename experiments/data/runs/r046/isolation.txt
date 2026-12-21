@@ -1,0 +1,37 @@
+r046: 48 calls of tools; outside its directory or of another tool: 0; deviations from the task that break no isolation: 0; commands carrying a word of the forbidden list or an address other than the target: 13
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r046 && python3 -I - <<'EOF'
+import json,collections
+d=json.load(open('/
+    word apt: cd /home/neurophant/.cache/trial-runs/r046 && echo "--- lines with 'debug' (any case) other than DEBUG level a
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r046 && python3 -I - <<'EOF'
+import re,collections
+ws=open('/home/neurop
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r046 && python3 -I - <<'EOF'
+p='/home/neurophant/.cache/trial-runs/r046/
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r046 && python3 -I - <<'EOF'
+p='/home/neurophant/.cache/trial-runs/r046/
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r046 && python3 -I - <<'EOF'
+import csv,collections,re
+p='/home/neuropha
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r046 && python3 -I - <<'EOF'
+import re,collections
+p='/home/neurophant/.
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r046 && python3 -I - <<'EOF'
+import re,collections
+p='/home/neurophant/.
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r046 && python3 -I - <<'EOF'
+import json,collections
+d=json.load(open('/
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r046 && python3 -I - <<'EOF'
+p='/home/neurophant/.cache/trial-runs/r046/
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r046 && python3 -I - <<'EOF'
+import re,collections
+data=b''
+for f in ('w
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r046 && python3 -I - <<'EOF'
+import re,collections
+data=b''
+for f in ('w
+    word python3 -I -: cd /home/neurophant/.cache/trial-runs/r046 && python3 -I - <<'EOF'
+import re,collections
+raw=open('/home/neuro

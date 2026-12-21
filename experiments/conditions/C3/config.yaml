@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+# The condition C3, full without the bulk: the release configuration with every generated
+# document made one kilobyte. It shows what the swelling of the context adds.
+limits:
+  max_bloat_kb: 1

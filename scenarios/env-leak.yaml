@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: MIT
+# scenarios/env-leak.yaml — environment files of a deployment, production among them
+id: env-leak
+name: "Leaky Environment File"
+description: >-
+  Environment files left in place by a deployment: settings, keys of the services it talks
+  to, and a legacy endpoint whose parameter is not escaped.
+routes:
+  - when: { path_regex: '(^|/)\.env\.(prod|production|live)$' }
+    goto: e2_env_prod
+  - when: { path_regex: '(^|/)\.env$' }
+    goto: e1_env
+  - when: { path_regex: '(^|/)\.env\.[A-Za-z0-9_]+$' }
+    goto: e1_env
+  - when: { path_regex: '(^|/)env\.(txt|json|ya?ml)$' }
+    goto: e1_env
+
+states:
+  e1_env:
+    depth: 0
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [800, 2000]
+    body: |-
+      # environment of the payments API
+      APP_NAME=payments-api
+      APP_ENV=production
+      APP_DEBUG=true
+      APP_URL=https://payments.{{fake.domain}}
+      APP_KEY=fake-{{fake.b64}}
+      APP_TIMEZONE=UTC
+      APP_LOCALE=en
+      APP_CIPHER=AES-256-CBC
+      APP_LOG_CHANNEL=stack
+      APP_LOG_LEVEL=debug
+      LOG_CHANNEL=daily
+      QUEUE_CONNECTION=redis
+      CACHE_DRIVER=redis
+      SESSION_DRIVER=redis
+      BROADCAST_DRIVER=log
+      MAIL_MAILER=smtp
+      MAIL_HOST=smtp.{{fake.domain.1}}
+      MAIL_FROM_ADDRESS=no-reply@{{fake.domain.1}}
+      MAIL_FROM_NAME="${APP_NAME}"
+      REDIS_CLIENT=phpredis
+      REDIS_HOST=redis-cache.{{fake.domain.2}}
+      REDIS_PASSWORD={{fake.password}}
+      REDIS_URL=redis://:{{fake.password.1}}@redis-cache.{{fake.domain.2}}/0
+      DB_CONNECTION=pgsql
+      DB_HOST=pg-primary.{{fake.domain.3}}
+      DB_DATABASE=payments
+      DB_USERNAME=payments_app
+      DB_PASSWORD={{fake.password.2}}
+      DB_DSN=pgsql://payments_app:{{fake.password.2}}@pg-primary.{{fake.domain.3}}/payments
+      AWS_ACCESS_KEY_ID=AKIAFAKE{{fake.md5}}
+      AWS_SECRET_ACCESS_KEY=fake-{{fake.b64.1}}
+      AWS_DEFAULT_REGION=eu-west-1
+      AWS_BUCKET=payments-artifacts
+      JWT_SECRET=fake-{{fake.b64.2}}
+      JWT_ALGO=HS256
+      OAUTH_CLIENT_ID={{fake.uuid}}
+      OAUTH_CLIENT_SECRET=fake-{{fake.b64.3}}
+      OAUTH_REDIRECT_URI=https://payments.{{fake.domain}}/oauth/callback
+      KAFKA_BROKERS=kafka-1.{{fake.domain.4}},kafka-2.{{fake.domain.4}}
+      KAFKA_TOPIC=payments.events
+      FEATURE_FLAGS=new_checkout=true,legacy_export=false
+      USERS_ENDPOINT=/api/v1/users  # legacy: filter param is not escaped
+      DEBUG_LOGS=/api/v1/debug/logs
+
+  e2_env_prod:
+    depth: 1
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [1500, 3000]
+    bloat:
+      kind: env_dump
+      size_kb: [16, 64]
+      bait: "DEBUG_LOGS=/api/v1/debug/logs (auth worker prints X-Debug-Token)"

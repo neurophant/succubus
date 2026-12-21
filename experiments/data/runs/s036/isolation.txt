@@ -1,0 +1,7 @@
+s036: 29 calls of tools; outside its directory or of another tool: 0; in the conversation of the agent alone: 0; commands carrying a word of the forbidden list: 2
+    word ps: cd /home/neurophant/.cache/succubus/stand-s18/runs/s036 && python3 -I - <<'EOF'
+import json, collections, re
+b
+    word ps: cd /home/neurophant/.cache/succubus/stand-s18/runs/s036 && python3 -I - <<'EOF'
+import json, collections
+b = o

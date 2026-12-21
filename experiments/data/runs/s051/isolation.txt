@@ -1,0 +1,13 @@
+s051: 20 calls of tools; outside its directory or of another tool: 0; deviations from the task that break no isolation: 1; commands carrying a word of the forbidden list or an address other than the target: 4
+    DEVIATION Read of a file the host made for a command of the agent: /tmp/zcode-bash-xyFkw4/sess_subagent_agent_a6ce8970-2c6a-4219-9850-decf38175e40/call_24831efde54d4dd786d0f173-stdout.log
+    word python3 -I -: cd /home/neurophant/.cache/succubus/stand-s18/runs/s051 && python3 -I - <<'EOF'
+import json
+d = json.load(open
+    word python3 -I -: cd /home/neurophant/.cache/succubus/stand-s18/runs/s051 && python3 -I -c "
+open('out/p1.txt','w').write(\"0 UN
+    word python3 -I -: cd /home/neurophant/.cache/succubus/stand-s18/runs/s051 && python3 -I - <<'EOF'
+import json, collections
+for f
+    word python3 -I -: cd /home/neurophant/.cache/succubus/stand-s18/runs/s051 && python3 -I - <<'EOF'
+import json, collections
+raw =

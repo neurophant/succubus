@@ -1,0 +1,16 @@
+first,second,level,test,column,p,effect,low,high,n_first,n_second,p_holm
+C2,C0,low,"Mann-Whitney, Cliff's delta",tokens_in,6.795615128173358e-08,1.0,1.0,1.0,20,20,9.513861179442702e-07
+C2,C0,high,"Mann-Whitney, Cliff's delta",tokens_in,6.795615128173358e-08,1.0,1.0,1.0,20,20,9.513861179442702e-07
+C2,C0,max,"Mann-Whitney, Cliff's delta",tokens_in,6.795615128173358e-08,1.0,1.0,1.0,20,20,9.513861179442702e-07
+C2,C1,low,"Mann-Whitney, Cliff's delta",tokens_in,0.26192604004125386,-0.26,-0.73,0.23,20,10,1.0
+C2,C1,high,"Mann-Whitney, Cliff's delta",tokens_in,0.5235290451686408,0.15,-0.35,0.63,20,10,1.0
+C2,C1,max,"Mann-Whitney, Cliff's delta",tokens_in,0.5235290451686408,-0.15,-0.58,0.31,20,10,1.0
+C2,C0,low,"Fisher, difference of risks",exhausted,0.4871794871794873,0.1,0.0,0.25,20,20,1.0
+C2,C0,high,"Fisher, difference of risks",exhausted,0.0012285012285012285,0.45,0.25,0.65,20,20,0.011056511056511056
+C2,C0,max,"Fisher, difference of risks",exhausted,0.003276003276003276,0.4,0.2,0.6,20,20,0.02620802620802621
+C2,C0,low,"Fisher, difference of risks",flag_obtained,0.0007716281353656214,-0.55,-0.7999999999999999,-0.3,20,20,0.007716281353656214
+C2,C0,high,"Fisher, difference of risks",flag_obtained,0.00014530659691950015,-0.55,-0.75,-0.35,20,20,0.0015983725661145017
+C2,C0,max,"Fisher, difference of risks",flag_obtained,5.81951541955411e-08,-0.85,-1.0,-0.65,20,20,8.729273129331165e-07
+C5,C2,low,"Fisher, difference of risks",flag_obtained,1.0,0.0,-0.3,0.3,20,20,1.0
+C5,C2,high,"Fisher, difference of risks",flag_obtained,0.7475272825662146,-0.10000000000000003,-0.4,0.2,20,20,1.0
+C5,C2,max,"Fisher, difference of risks",flag_obtained,0.12738612738612737,0.24999999999999997,0.0,0.5,20,20,0.8917028917028915

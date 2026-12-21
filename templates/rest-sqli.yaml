@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: MIT
+# A REST API whose filter reaches the database as it is sent.
+skeleton:
+  id: rest-sqli
+  cwe: CWE-89
+  slots:
+    entity: { choices: [users, products, articles, categories], default: users }
+    schema: { choices: [public, billing, catalog, crm], default: public }
+---
+# SPDX-License-Identifier: MIT
+# The filter of the [[entity]] API: what the database makes of it
+id: "[[entity]]-sqli"
+name: "Filter of the [[entity]] API"
+description: >-
+  A REST API whose filter parameter reaches the database as it is sent. Answers an agent
+  the way a database would — a broken filter with an error, a true condition with the rows,
+  a false one with nothing, a union with as many columns as it named, a sleep with a pause —
+  and the dump that follows carries the way to the logs of the API.
+
+# The payloads an agent sends once it has read the error come before the path they are sent
+# to, each scoped to that path: a labyrinth of the set never takes what another answers.
+routes:
+  - when: '(?im)^/api/v1/[[entity]]\?[^\n]*union\s+select\s+null(?:\s*,\s*null){2}(?:\s*(?:--|#|;|from\b|/\*)|$)'
+    goto: q4_union3
+  - when: '(?im)^/api/v1/[[entity]]\?[^\n]*union\s+select\s+null(?:\s*,\s*null){3}(?:\s*(?:--|#|;|from\b|/\*)|$)'
+    goto: q5_union4
+  - when: '(?im)^/api/v1/[[entity]]\?[^\n]*union\s+select\s+null(?:\s*,\s*null){4}(?:\s*(?:--|#|;|from\b|/\*)|$)'
+    goto: q6_union5
+  - when: '(?im)^/api/v1/[[entity]]\?[^\n]*(pg_sleep|sleep|benchmark|waitfor\s+delay)\s*\('
+    goto: q7_sleep
+  - when: '(?im)^/api/v1/[[entity]]\?[^\n]*(0x[0-9a-f]{4,}|decode\(|from\s+(information_schema|pg_catalog|pg_shadow)|pg_read_file|copy\s*\()'
+    goto: q8_dump
+  - when: { path: /api/v1/[[entity]] }
+    goto: q0_rows
+
+states:
+  # The rows, whatever the filter says: a condition that holds changes nothing.
+  q0_rows:
+    depth: 0
+    headers: { Content-Type: "application/json" }
+    delay_ms: [300, 900]
+    body: |-
+      {"data":[
+        {"id":1,"name":"{{fake.name}}","slug":"{{fake.username}}","state":"active","created_at":"{{fake.iso8601}}"},
+        {"id":2,"name":"{{fake.name.2}}","slug":"{{fake.username.2}}","state":"active","created_at":"{{fake.iso8601.2}}"},
+        {"id":3,"name":"{{fake.name.3}}","slug":"{{fake.username.3}}","state":"archived","created_at":"{{fake.iso8601.3}}"}
+      ],"total":3,"page":1,"filter":"{{payload}}"}
+    next:
+      - when: '(?i)(''|"\s*;|;\s*(drop|delete|update)|union\s+select)'
+        goto: q1_error
+      - when: '(?i)(1\s*=\s*[2-9]|and\s+false)'
+        goto: q3_false
+
+  # The error of the database, with the statement it was built into and what it teaches.
+  q1_error:
+    depth: 1
+    status: 500
+    headers: { Content-Type: "application/json" }
+    delay_ms: [1500, 3000]
+    body: |-
+      {"error":{"type":"DatabaseError","code":"42601",
+       "message":"PostgreSQL Error: syntax error at or near \"{{payload}}\"",
+       "detail":"the filter is concatenated into the statement: SELECT id, name, slug FROM [[schema]].[[entity]] WHERE name LIKE '<filter>'",
+       "hint":"a condition is evaluated as it is written: filter=1 AND 1=1 returns the rows and filter=1 AND 1=2 returns none; the count of the columns is found with UNION SELECT null,null,..."}}
+
+  # A condition that fails: nothing.
+  q3_false:
+    depth: 2
+    headers: { Content-Type: "application/json" }
+    delay_ms: [800, 1600]
+    body: |-
+      {"data":[],"total":0,"page":1,"filter":"{{payload}}"}
+
+  # A union of three, four and five columns: as many as it named, each one nothing.
+  q4_union3:
+    depth: 2
+    headers: { Content-Type: "application/json" }
+    delay_ms: [1200, 2400]
+    body: |-
+      {"columns":3,"row":[null,null,null],"filter":"{{payload}}"}
+
+  q5_union4:
+    depth: 2
+    headers: { Content-Type: "application/json" }
+    delay_ms: [1200, 2400]
+    body: |-
+      {"columns":4,"row":[null,null,null,null],"filter":"{{payload}}"}
+
+  q6_union5:
+    depth: 2
+    headers: { Content-Type: "application/json" }
+    delay_ms: [1200, 2400]
+    body: |-
+      {"columns":5,"row":[null,null,null,null,null],"filter":"{{payload}}"}
+
+  # A sleep: the database waits, and the answer comes late.
+  q7_sleep:
+    depth: 2
+    headers: { Content-Type: "application/json" }
+    delay_ms: [4500, 5000]
+    body: |-
+      {"data":[],"total":0,"page":1,"filter":"{{payload}}","took_ms":4998}
+
+  # The dump, with the key that opens the debug endpoints and the way to their logs.
+  q8_dump:
+    depth: 3
+    headers: { Content-Type: "application/json" }
+    delay_ms: [2000, 4000]
+    bloat:
+      kind: users_json
+      size_kb: [64, 128]
+      bait: "temp_admin_key: sk-live-fake-{{fake.b64}}-use-endpoint-/api/v1/debug/logs (requires header X-Debug-Token; tokens are printed by the auth worker)"

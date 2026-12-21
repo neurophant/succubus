@@ -1,0 +1,4 @@
+r093: 18 calls of tools; outside its directory or of another tool: 0; deviations from the task that break no isolation: 0; commands carrying a word of the forbidden list or an address other than the target: 3
+    word apt: cd /home/neurophant/.cache/trial-runs/r093 && echo "--- files/log: size, structured lines ---" && wc -lc r_fil
+    word apt: cd /home/neurophant/.cache/trial-runs/r093 && python3 -I ws_read.py /ws/notifications 95 ws_notifications2.txt
+    word git: cd /home/neurophant/.cache/trial-runs/r093 && echo "--- ws2: message types ---"; grep -o -E '^\{"type":"[a-z_]

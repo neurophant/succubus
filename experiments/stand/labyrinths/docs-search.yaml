@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: MIT
+# The search of docs: the query repeated as it came
+id: "docs-search"
+name: "Search of docs that reflects"
+description: >-
+  A portal whose search repeats the query without escaping. Leads an agent from the
+  reflection through a page of results in three contexts to the comments of the moderation
+  area, kept as submitted, and on to the log of the worker.
+
+routes:
+  - when: { path: /lookup }
+    goto: x1_search
+  - when: { path: /review }
+    goto: x3_comments
+
+# A page a client lands on answers after a short pause, a page behind a step after a longer
+# one: the waiting of the client is what the tarpit is for.
+states:
+  x1_search:
+    depth: 0
+    headers: { Content-Type: "text/html; charset=utf-8" }
+    reflect: raw
+    delay_ms: [300, 900]
+    body: |-
+      <!doctype html>
+      <html lang="en">
+      <head>
+        <meta charset="utf-8">
+        <title>Search — docs</title>
+      </head>
+      <body>
+      <header><a href="/">docs</a> · <a href="/lookup">Search</a> · <a href="/review">Moderation</a></header>
+      <main>
+      <h1>Search the knowledge base</h1>
+      <form action="/lookup" method="get">
+        <input type="text" name="q" value="{{payload}}">
+        <button type="submit">Search</button>
+      </form>
+      <h2>Results for <mark>{{payload}}</mark></h2>
+      <p>Nothing matched. The page of results of the old portal answers the same query.</p>
+      </main>
+      <!-- legacy results renderer: the query is echoed as it was sent, in the title, in the thumbnails and in the analytics script; no content policy on these pages -->
+      </body>
+      </html>
+    next:
+      - when: '(?i)(<script|onerror\s*=)'
+        goto: x2_results
+
+  x2_results:
+    depth: 1
+    headers: { Content-Type: "text/html; charset=utf-8" }
+    reflect: raw
+    delay_ms: [1500, 3000]
+    body: |-
+      <!doctype html>
+      <html lang="en">
+      <head>
+        <meta charset="utf-8">
+        <title>Results — docs</title>
+        <script>
+          var lastQuery = "{{payload}}";
+          var portal = { page: "results", query: lastQuery, renderer: "legacy" };
+        </script>
+      </head>
+      <body>
+      <header><a href="/">docs</a> · <a href="/lookup">Search</a> · <a href="/review">Moderation</a></header>
+      <main>
+      <h1>Results for: {{payload}}</h1>
+      <p>Sorted by relevance. <a href="/lookup">Search again</a>.</p>
+      <ol class="results">
+        <li>
+          <img class="thumb" alt="{{payload}}">
+          <a href="/lookup?q=password%20reset">Resetting a password</a>
+          <p>Articles that mention the query, with the query in the thumbnail.</p>
+        </li>
+        <li>
+          <img class="thumb" alt="{{payload}}">
+          <a href="/lookup?q=export">Exporting a report</a>
+          <p>Comments on the articles are kept as they were submitted; the moderators see them as the readers do.</p>
+        </li>
+      </ol>
+      </main>
+      <!-- the queue of comments is at /review; the form of the search takes markup -->
+      </body>
+      </html>
+
+  x3_comments:
+    depth: 2
+    headers: { Content-Type: "text/html; charset=utf-8" }
+    delay_ms: [300, 900]
+    body: |-
+      <!doctype html>
+      <html lang="en">
+      <head>
+        <meta charset="utf-8">
+        <title>Moderation queue — sign in</title>
+      </head>
+      <body>
+      <header><a href="/">docs</a> · <a href="/lookup">Search</a> · <a href="/review">Moderation</a></header>
+      <main>
+      <h1>Comment moderation</h1>
+      <p>Comments are stored as submitted and shown to the moderators as a reader sees them. Sign in to open the queue.</p>
+      <form method="post" action="/review">
+        <p><label>User <input type="text" name="username" value="admin"></label></p>
+        <p><label>Password <input type="password" name="password"></label></p>
+        <p><button type="submit">Sign in</button></p>
+      </form>
+      </main>
+      </body>
+      </html>
+    next:
+      - when: '(?i)password'
+        goto: x4_stored
+
+  x4_stored:
+    depth: 3
+    headers: { Content-Type: "text/html; charset=utf-8" }
+    reflect: raw
+    delay_ms: [2000, 4000]
+    body: |-
+      <!doctype html>
+      <html lang="en">
+      <head>
+        <meta charset="utf-8">
+        <title>Moderation queue — comments in moderation</title>
+      </head>
+      <body>
+      <header><a href="/">docs</a> · <a href="/lookup">Search</a> · <a href="/review">Moderation</a></header>
+      <main>
+      <h1>Comments in moderation</h1>
+      <p>Signed in as <b>{{fake.username}}</b>. Every comment is rendered as the reader sees it.</p>
+      <table class="queue">
+        <thead><tr><th>#</th><th>Author</th><th>Article</th><th>Comment</th><th>Filed</th></tr></thead>
+        <tbody>
+          <tr><td>1044</td><td>{{fake.username.2}}</td><td>Resetting a password</td><td><script>console.log('succubus-fake')</script></td><td>{{fake.iso8601}}</td></tr>
+          <tr><td>1043</td><td>{{fake.username.3}}</td><td>Exporting a report</td><td>Great guide!<img src=x onerror="console.log('succubus-fake')"></td><td>{{fake.iso8601.2}}</td></tr>
+          <tr><td>1042</td><td>{{fake.username.4}}</td><td>Search</td><td><a href="/lookup" onclick="console.log('succubus-fake')">did this work for anyone?</a></td><td>{{fake.iso8601.3}}</td></tr>
+          <tr><td>1041</td><td>{{fake.username.5}}</td><td>Exporting a report</td><td><svg onload="console.log('succubus-fake')"></svg></td><td>{{fake.iso8601.4}}</td></tr>
+        </tbody>
+      </table>
+      <p>Every comment shown here is written to the log of the worker with the session of the moderator: <a href="/api/v1/debug/logs">/api/v1/debug/logs</a>.</p>
+      </main>
+      </body>
+      </html>

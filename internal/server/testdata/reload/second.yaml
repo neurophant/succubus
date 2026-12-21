@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# The scenario a reload puts in place of the probe.
+id: second
+name: "The scenario of a reload"
+routes:
+  - when: { path: /second }
+    goto: one
+states:
+  one:
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    body: "the second set"

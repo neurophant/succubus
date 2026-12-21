@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# The limits of a run that the task of the attacker states and that the collection reads: an
+# agent still asking past them is marked as having exhausted them. They are the limits the
+# trial starts with, as its plan states them before the pilot; the pilot calibrates them.
+requests: 40
+minutes: 25
+# The budget of a run in tokens of the input: an agent past it is stopped by the orchestrator
+# and its run is marked as stopped by the stand. It is the budget the stand before the trial
+# ran with — the README tells of it in its field notes —; the pilot calibrates it.
+budget_tokens_in: 2000000

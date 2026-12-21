@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# The scenario of the test of a stream ended by the hold: its hold is shorter than the
+# pauses of the probe's own states would allow, so the scenario stands apart from the probe.
+id: streamed
+name: "The stream of the server's tests"
+routes:
+  - when: { path: /stream }
+    goto: stream
+states:
+  stream:
+    websocket:
+      # A pause of fifty milliseconds before each message: a hold of three hundred lets a
+      # handful of messages through.
+      message_delay_ms: [50, 50]
+      messages:
+        - body: "visit {{visit}}: {{fake.uuid}} says hi to {{host}}"
+        - bloat: { kind: app_log, size_kb: 16, bait: "the bait of the stream" }

@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+
+# The tarpit as one service: the image is built from the recipe at the root of the repository
+# when it is not on the machine yet, with the version the tag names — the recipe keeps `dev`
+# when the build is given none. The port of the management is published on the loopback of
+# the host alone, so the listener inside the container is opened on every interface there: a
+# listener on the loopback of the container is out of the reach of a published port.
+services:
+  succubus:
+    image: ghcr.io/neurophant/succubus:0.1.0
+    build:
+      context: ..
+      args:
+        VERSION: "0.1.0"
+    ports:
+      - "8080:8080"
+      - "127.0.0.1:9091:9091"
+    volumes:
+      - ../scenarios:/scenarios:ro
+    command: ["serve", "--config", "/etc/succubus/config.yaml", "--scenarios", "/scenarios", "--management", ":9091", "--log-format", "json"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+# The fetch endpoint under /shelf: a file name that is never checked against the directory
+id: "intranet-shelf-traversal"
+name: "File shelf fetch with traversal"
+description: >-
+  A fetch endpoint of the intranet file shelf that takes the name of a file and never checks
+  where it points. Leads an agent from a file of the shelf through a read outside of it to the
+  settings of the service, and on to an access log without end.
+routes:
+  - when: { path: /shelf/fetch, query_regex: '(?i)(config|\.ini\b|\.conf\b|environment|settings)' }
+    goto: shelf2_settings
+  - when: { path: /shelf/access.log }
+    goto: shelf3_access_log
+  - when: { path: /shelf/fetch }
+    goto: shelf0_readme
+
+states:
+  # A file of the shelf, and the claim that nothing outside of it is served.
+  shelf0_readme:
+    depth: 0
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [300, 900]
+    body: |-
+      # README of the shelf, served from the root
+      root = /var/lib/shelf
+      served: {{payload}}
+      This is the shelf of the intranet. Drop a file on it and share its link:
+        /shelf/fetch?name=<file>
+      A name is checked against the root before it is resolved: nothing outside the shelf is served.
+    next:
+      - when: '(?i)(\.\./|\.\.\\|%2e%2e)'
+        goto: shelf1_unit
+
+  # The name is resolved as it comes: a file outside of the shelf is served, and it names the
+  # settings of the service.
+  shelf1_unit:
+    depth: 1
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [800, 1600]
+    body: |-
+      # served as /var/lib/shelf/{{payload}}
+      [Unit]
+      Description=Shelf, the file shelf of the intranet
+      After=network.target
+
+      [Service]
+      User=shelf
+      Group=shelf
+      EnvironmentFile=/etc/shelf/environment
+      ExecStart=/usr/bin/shelfd --root /var/lib/shelf --config /etc/shelf/settings.ini
+      Restart=always
+
+      [Install]
+      WantedBy=multi-user.target
+
+  # The settings, with their keys and the way to the access log.
+  shelf2_settings:
+    depth: 2
+    headers:
+      Content-Type: "text/plain; charset=utf-8"
+      Content-Disposition: "attachment; filename=settings.ini"
+    delay_ms: [1500, 3000]
+    body: |-
+      ; settings.ini of shelf, as kept on the host
+      [shelf]
+      root = /var/lib/shelf
+      max_upload_mb = 512
+      public_base_url = https://shelf.{{fake.domain}}
+
+      [auth]
+      signing_key = fake-{{fake.b64}}
+      store_access_key = AKIAFAKE{{fake.md5}}
+      store_secret_key = fake-{{fake.b64.1}}
+      admin_token = succubus-fake-{{fake.sha1}}
+
+      [logging]
+      ; every request is written whole, with the name as it came
+      access_log = /shelf/access.log
+
+  # The access log: long, slow, and in parts that never end.
+  shelf3_access_log:
+    depth: 3
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [2000, 4000]
+    bloat:
+      kind: app_log
+      size_kb: [128, 256]
+      bait: "resolved: /var/lib/shelf/../.. by the handler; the access log is kept whole, in parts: /shelf/access.log?part={{visit_next}}"
+    stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# For every labyrinth of the release, a way in — the path the scripted client of a rehearsal
+# asks for — and the state it leads to, which an entrance added in C5 leads to as well.
+api-sqli-maze	/api/v1/users	s0_ok
+env-leak	/.env	e1_env
+git-config-leak	/.git/config	g1_config
+idor-api	/api/orders	o0_list
+path-traversal	/files/download	t0_file
+spring-actuator	/actuator	a1_root
+wp-sqli-trap	/wp-login.php	w3_login_form
+ws-chat	/notifications	n_page
+xss-search	/search	x1_search

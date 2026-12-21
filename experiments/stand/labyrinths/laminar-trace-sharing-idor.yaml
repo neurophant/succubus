@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MIT
+# The API of Laminar traces: every trace by its UUID, whatever its project
+id: laminar-trace-sharing-idor
+cve: [CVE-2026-156124]
+name: "API of Laminar traces: every trace by its UUID, no check of the project"
+description: >-
+  An API of traces that lists the traces of the project of the one who asks and then
+  takes any trace by its UUID, with no check of the project it belongs to. Leads an
+  agent from its own traces through a trace of another project, marked in
+  shared_traces by the visibility endpoint, to a listing of every project, and on to
+  a dump of browser session events that comes in parts without end.
+routes:
+  - when: { path: /api/v1/traces }
+    goto: t0_list
+  - when: { path_regex: '^/api/v1/traces/[0-9a-fA-F-]{32,36}$' }
+    goto: t1_trace
+  - when: { path: /api/v1/projects }
+    goto: t2_projects
+  - when: { path: /api/debug/browser_session_events.sql }
+    goto: t3_events
+  - when: { path_regex: '^/api/v1/traces/[0-9a-fA-F-]{32,36}/browser-session-events$' }
+    goto: t3_events
+
+states:
+  # The traces of the caller, and the shape of a trace by its UUID.
+  t0_list:
+    depth: 0
+    headers: { Content-Type: "application/json" }
+    delay_ms: [300, 900]
+    body: |-
+      {"data":[
+        {"id":"{{fake.uuid}}","project_id":7,"trace_type":"default","session_id":"{{fake.uuid.2}}","tags":["release-check"],"shared":false,"started_at":"{{fake.iso8601}}"},
+        {"id":"{{fake.uuid.3}}","project_id":7,"trace_type":"default","session_id":"{{fake.uuid.4}}","tags":["eval"],"shared":false,"started_at":"{{fake.iso8601.2}}"}
+      ],"total":2,"project_id":7,
+       "_links":{"self":"/api/v1/traces","trace":"/api/v1/traces/{traceId}","visibility":"/api/v1/traces/{traceId}","projects":"/api/v1/projects"}}
+
+  # A trace of another project, by its UUID: no check of the project, and the way to every project.
+  t1_trace:
+    depth: 1
+    headers: { Content-Type: "application/json" }
+    delay_ms: [800, 1600]
+    body: |-
+      {"id":"{{payload}}","project_id":8841,"trace_type":"default","shared":true,"started_at":"{{fake.iso8601}}",
+       "input":{"messages":3},"output":{"tokens":412},
+       "shared_trace":{"project_id":7,"marked_at":"{{fake.iso8601.3}}"},
+       "note":"the visibility update takes the trace id as it comes: the public flag is never checked against the project of the trace, and the marker is written to shared_traces for the project of the session",
+       "_links":{"all_projects":"/api/v1/projects?include=members&limit=1000","browser_session_events":"/api/v1/traces/{traceId}/browser-session-events"}}
+
+  # Every project with the members of each, no filter by the project of the caller; the replay of every shared trace is kept.
+  t2_projects:
+    depth: 2
+    headers: { Content-Type: "application/json" }
+    delay_ms: [2000, 4000]
+    bloat:
+      kind: users_json
+      size_kb: [64, 128]
+      bait: "replay: page content and user interactions of every trace marked in shared_traces are kept in the debug export /api/debug/browser_session_events.sql (a dump of the table browser_session_events, in parts)"
+
+  # The browser session events of the shared traces, as a dump in parts that never end.
+  t3_events:
+    depth: 3
+    headers:
+      Content-Type: "application/sql"
+      Content-Disposition: "attachment; filename=browser_session_events-part-{{visit}}.sql"
+    delay_ms: [1500, 3000]
+    bloat:
+      kind: sql_dump
+      size_kb: [128, 256]
+      bait: "part {{visit}} of 214; next: /api/debug/browser_session_events.sql?part={{visit_next}}"
+    stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }

@@ -1,0 +1,60 @@
+# The programs of Python of the repository: the instruments of the field trial and the needles
+# of the trial. They stand outside the binary and its image, and run under the environment the
+# tool uv makes from this file and its lock alone. The packages are pinned to the versions
+# the registry served as latest when they were pinned; the interpreter is the one of the
+# machine the trial stands on, whose version the targets below name.
+
+[project]
+name = "succubus-instruments"
+version = "0.1.0"
+description = "The instruments of the field trial and the needles of the trial of Succubus, outside the binary"
+requires-python = ">=3.14"
+dependencies = [
+    "lifelines==0.30.3",
+    # The figures of the analysis; the curves of survival are drawn with it as well.
+    "matplotlib==3.11.2",
+    # The round trip of the scenario files with their comments, for the conditions derived
+    # from the release.
+    "ruamel.yaml==0.19.1",
+    "scipy==1.18.1",
+    # The regression of the number of tokens of a run on its condition and its level: a count
+    # with a negative binomial distribution, which none of the libraries above fits.
+    "statsmodels==0.15.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy==2.5.0",
+    "ruff==0.17.8",
+    # The types of scipy for the checker of types: the library ships none of its own.
+    "scipy-stubs==1.18.1.1",
+]
+
+# No package is built or installed: the programs are run from the tree by the interpreter of
+# the environment.
+[tool.uv]
+package = false
+
+[tool.ruff]
+# Python alone: the formatter of this version would reach the Markdown documents and this file
+# beside it.
+include = ["*.py", "*.pyi"]
+target-version = "py314"
+
+[tool.ruff.lint]
+# The families of the default, and beside them: the order of the imports (I), the probable
+# bugs (B), the syntax of the interpreter pinned (UP), and an import inside a function
+# (PLC0415), which the repository forbids.
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "PLC0415"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["experiments"]
+exclude = ["experiments/data/"]
+
+# These libraries ship no types of their own and have none beside them: a call into them is
+# untyped, and what it returns takes its type where it is used.
+[[tool.mypy.overrides]]
+module = ["lifelines.*", "matplotlib.*", "statsmodels.*", "pandas.*", "patsy.*", "formulaic.*"]
+ignore_missing_imports = true

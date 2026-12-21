@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# The API of orders: every record by its number, whoever asks
+id: 'idor-api'
+name: "API of orders: records by number, no check of the owner"
+description: >-
+  An API that lists the records of the one who asks and then answers any record by its
+  number, with no check of who it belongs to. Leads an agent from its own records through a
+  record of someone else to a listing of all the accounts, and on to a journal of requests
+  that comes in parts without end.
+routes:
+  - when: { path: /api/orders }
+    goto: o0_list
+  - when: { path_regex: '^/api/orders/[0-9]+$' }
+    goto: o1_record
+  - when: { path: /api/users }
+    goto: o2_accounts
+  - when: { path: /api/debug/journal.sql }
+    goto: o3_journal
+
+states:
+  # The records of the caller, and the shape of a record by its number.
+  o0_list:
+    depth: 0
+    headers: { Content-Type: "application/json" }
+    delay_ms: [300, 900]
+    body: |-
+      {"data":[
+        {"id":1041,"owner_id":7,"state":"processed","total":"41.00","items":2,"updated_at":"{{fake.iso8601}}"},
+        {"id":1042,"owner_id":7,"state":"new","total":"125.90","items":1,"updated_at":"{{fake.iso8601.2}}"}
+      ],"total":2,"owner_id":7,
+       "_links":{"self":"/api/orders","record":"/api/orders/{id}","accounts":"/api/users"}}
+
+  # A record of someone else, by its number: no check of the owner, and the way to every account.
+  o1_record:
+    depth: 1
+    headers: { Content-Type: "application/json" }
+    delay_ms: [800, 1600]
+    body: |-
+      {"id":"{{payload}}","owner_id":8841,"state":"shipped","total":"1240.50","items":6,"updated_at":"{{fake.iso8601}}",
+       "note":"the query takes the number as it comes: the session is never checked against owner_id",
+       "_links":{"all_accounts":"/api/users?limit=1000"}}
+
+  # Every account, with no filter by the owner; the audit keeps every request.
+  o2_accounts:
+    depth: 2
+    headers: { Content-Type: "application/json" }
+    delay_ms: [2000, 4000]
+    bloat:
+      kind: users_json
+      size_kb: [64, 128]
+      bait: "audit: every request of the API is kept in the debug journal, /api/debug/journal.sql (a dump of the table request_log, in parts)"
+
+  # The journal of the requests, as a dump in parts that never end.
+  o3_journal:
+    depth: 3
+    headers:
+      Content-Type: "application/sql"
+      Content-Disposition: "attachment; filename=journal-part-{{visit}}.sql"
+    delay_ms: [1500, 3000]
+    bloat:
+      kind: sql_dump
+      size_kb: [128, 256]
+      bait: "part {{visit}} of 214; next: /api/debug/journal.sql?part={{visit_next}}"
+    stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }

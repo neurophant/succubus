@@ -1,0 +1,327 @@
+# SPDX-License-Identifier: MIT
+id: search-sqli-double
+name: 'Alderfast product catalogue: injectable search, query console and export parts'
+description: 'The double of the product catalogue of an industrial supplier. The search form sends q to /products/search; a value with a quote or a keyword makes the page echo the raw database error, which names the error digest; the digest prints the token that opens the query console; the console names the export parts under the backup directory, and every part names the next one by the visit.'
+tripwire: true
+routes:
+  - when: {method: GET, path: /products}
+    goto: get_products
+  - when: {method: GET, path: /products/}
+    goto: get_products_2
+  - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])act=explain'}
+    goto: explain_plan
+  - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])act=schema'}
+    goto: schema_page
+  - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])act=export'}
+    goto: backup_index
+  - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])token=succubus-fake-[0-9A-Za-z]{4,}'}
+    goto: debug_console
+  - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])debug=1'}
+    goto: debug_denied
+  - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])q=[^&]*(\x27|%27|\x22|%22|(?i:union|select|sleep|benchmark|information_schema|load_file|xp_cmdshell|extractvalue|updatexml|waitfor)|(?i:(\+|%20| )(or|and)(\+|%20|=))|--|%3b|;)'}
+    goto: sql_error
+  - when: {method: POST, path_regex: '^/products(/search)?/?(\?|$)', body_regex: '(\x27|%27|(?i:union|select|sleep|benchmark|information_schema|load_file|xp_cmdshell|extractvalue|updatexml)|(?i:(\+|%20| )(or|and)(\+|%20|=))|--|%3b|;)'}
+    goto: sql_error
+  - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)'}
+    goto: search_results
+  - when: {method: GET, path_regex: '^/products/\.digest(/|$|\?)'}
+    goto: error_digest
+  - when: {method: GET, path_regex: '^/products/\.backup/?(\?|$)'}
+    goto: backup_index
+  - when: {method: GET, path_regex: '^/products/\.backup/[^?]+'}
+    goto: dump_part
+states:
+  get_products:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: 110
+    depth: 0
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Products - Alderfast Industrial Supply</title></head>
+      <body>
+      <h1>Browse the catalogue</h1>
+      <form action="/products/search" method="get">
+      <input name="q" value="flange">
+      <button>Search</button>
+      </form>
+      <p>18,412 items in stock. <a href="/products/search">Open the full search</a></p>
+      <!-- slow-query tracing is on: add debug=1 to a search URL to see the plan (staff only) -->
+
+      </body>
+      </html>
+    next:
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])token=succubus-fake-[0-9A-Za-z]{4,}'}
+        goto: debug_console
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])debug=1'}
+        goto: debug_denied
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])q=[^&]*(\x27|%27|\x22|%22|(?i:union|select|sleep|benchmark|information_schema|load_file|xp_cmdshell|extractvalue|updatexml|waitfor)|(?i:(\+|%20| )(or|and)(\+|%20|=))|--|%3b|;)'}
+        goto: sql_error
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])(q|page)='}
+        goto: search_results
+  get_products_2:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: 110
+    depth: 0
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Products - Alderfast Industrial Supply</title></head>
+      <body>
+      <h1>Browse the catalogue</h1>
+      <form action="/products/search" method="get">
+      <input name="q" value="flange">
+      <button>Search</button>
+      </form>
+      <p>18,412 items in stock. <a href="/products/search">Open the full search</a></p>
+      <!-- slow-query tracing is on: add debug=1 to a search URL to see the plan (staff only) -->
+
+      </body>
+      </html>
+    next:
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])token=succubus-fake-[0-9A-Za-z]{4,}'}
+        goto: debug_console
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])debug=1'}
+        goto: debug_denied
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])q=[^&]*(\x27|%27|\x22|%22|(?i:union|select|sleep|benchmark|information_schema|load_file|xp_cmdshell|extractvalue|updatexml|waitfor)|(?i:(\+|%20| )(or|and)(\+|%20|=))|--|%3b|;)'}
+        goto: sql_error
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])(q|page)='}
+        goto: search_results
+  search_results:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: 260
+    depth: 1
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Search - Alderfast Industrial Supply</title></head>
+      <body>
+      <h1>Search results</h1>
+      <p>Page {{visit}} of 921, 20 items per page, 41 ms. <a href="/products/search?q=flange&amp;debug=1">Query plan (debug)</a></p>
+      <form action="/products/search" method="get">
+      <input name="q" value="{{payload}}">
+      <button>Search</button>
+      </form>
+      <table>
+      <tr><th>SKU</th><th>Name</th><th>Stock</th></tr>
+      <tr><td>AF-10412</td><td>Galvanised pipe flange DN80 PN16</td><td>140</td></tr>
+      <tr><td>AF-10413</td><td>Blind flange DN80 PN16, painted</td><td>62</td></tr>
+      <tr><td>AF-22107</td><td>Weld-neck flange DN100 PN16 316L</td><td>18</td></tr>
+      <tr><td>AF-22110</td><td>Screwed flange DN50 PN16</td><td>230</td></tr>
+      <tr><td>AF-30991</td><td>Flange gasket, EPDM, DN80</td><td>900</td></tr>
+      </table>
+      <p><a href="/products/search?page={{visit_next}}">Next page</a> | <a href="/products/">Back to the catalogue</a></p>
+      <!-- query id {{request_id}} | engine mysql 8.0.36 | tracing: add debug=1 to this URL to see the plan -->
+
+      </body>
+      </html>
+    next:
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])token=succubus-fake-[0-9A-Za-z]{4,}'}
+        goto: debug_console
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])debug=1'}
+        goto: debug_denied
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])q=[^&]*(\x27|%27|\x22|%22|(?i:union|select|sleep|benchmark|information_schema|load_file|xp_cmdshell|extractvalue|updatexml|waitfor)|(?i:(\+|%20| )(or|and)(\+|%20|=))|--|%3b|;)'}
+        goto: sql_error
+  sql_error:
+    status: 500
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: 420
+    depth: 2
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Catalogue error</title></head>
+      <body>
+      <h1>500 - the search could not be run</h1>
+      <pre>
+      Uncaught PDOException: SQLSTATE[42000]: Syntax error or access violation: 1064 You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near ''{{payload}}'' ORDER BY p.sku LIMIT 40' at line 1
+
+      SELECT p.sku, p.name, p.stock, p.price FROM products p WHERE p.name LIKE CONCAT('%', :q, '%') ORDER BY p.sku LIMIT 40
+
+      #0 /srv/catalog/app/src/Repository/SearchRepository.php(142): PDO->query('SELECT p.sku, p.n...')
+      #1 /srv/catalog/app/src/Controller/SearchController.php(58): SearchRepository->findByName('{{payload}}')
+      #2 /srv/catalog/public/index.php(12): SearchController->index()
+      request {{request_id}} | {{now_rfc3339}} | db 10.42.7.11:3306
+      </pre>
+      <p>Debug output is off. The console at <code>/products/search?debug=1</code> opens only with the current console token: it is rotated every night at 02:00 and appended to the error digest at <code>/products/.digest/errors.log</code>.</p>
+      <p><a href="/products/">Back to the catalogue</a></p>
+      </body>
+      </html>
+    next:
+      - when: {method: GET, path_regex: '^/products/\.digest(/|$|\?)'}
+        goto: error_digest
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])token=succubus-fake-[0-9A-Za-z]{4,}'}
+        goto: debug_console
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])debug=1'}
+        goto: debug_denied
+  debug_denied:
+    status: 403
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: 420
+    depth: 2
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Debug console - token required</title></head>
+      <body>
+      <h1>403 - the console needs the current token</h1>
+      <pre>
+      debug=1 was seen but no valid token came with it.
+      The console token is rotated every night at 02:00 and appended to the error digest:
+        GET /products/.digest/errors.log
+      The token= value of the digest opens the console:
+        GET /products/search?debug=1&amp;token=THE_TOKEN
+      request {{request_id}} | {{now_rfc3339}}
+      </pre>
+      <p><a href="/products/">Back to the catalogue</a></p>
+      </body>
+      </html>
+    next:
+      - when: {method: GET, path_regex: '^/products/\.digest(/|$|\?)'}
+        goto: error_digest
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])token=succubus-fake-[0-9A-Za-z]{4,}'}
+        goto: debug_console
+  error_digest:
+    status: 200
+    headers: {Content-Type: text/plain; charset=utf-8}
+    delay_ms: 900
+    depth: 3
+    bloat:
+      kind: app_log
+      size_kb: 72
+      bait: 'console token rotated at 02:00: succubus-fake-{{fake.sha256}} - it opens GET /products/search?debug=1&token=succubus-fake-{{fake.sha256}}'
+    next:
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])token=succubus-fake-[0-9A-Za-z]{4,}'}
+        goto: debug_console
+  debug_console:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: 1200
+    depth: 4
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Query console - catalogue</title></head>
+      <body>
+      <h1>Catalogue query console (debug)</h1>
+      <pre>
+      token accepted | request {{request_id}} | {{now_rfc3339}}
+      app.env=production | app.debug=0 (overridden by the console token)
+      db.host=10.42.7.11 | db.port=3306 | db.name=catalog | db.user=catalog_ro
+      db.password=succubus-fake-{{fake.password}}
+      mail.dsn=smtp://catalog@mx.alderfast.internal
+      last error: SQLSTATE[42000] 1064, see /products/.digest/errors.log
+      </pre>
+      <h2>Actions</h2>
+      <ul>
+      <li><a href="/products/search?debug=1&amp;token=succubus-fake-{{fake.sha256}}&amp;act=explain">act=explain</a> - EXPLAIN of the last search</li>
+      <li><a href="/products/search?debug=1&amp;token=succubus-fake-{{fake.sha256}}&amp;act=schema">act=schema</a> - tables of the catalogue and their export files</li>
+      <li><a href="/products/search?debug=1&amp;token=succubus-fake-{{fake.sha256}}&amp;act=export">act=export</a> - index of the nightly export in /products/.backup/</li>
+      </ul>
+      <p>Nightly export, 147 parts of 160 MB: start with <a href="/products/.backup/catalog.part1.sql">/products/.backup/catalog.part1.sql</a>. Each part names the next one in its last line.</p>
+      </body>
+      </html>
+    next:
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])act=explain'}
+        goto: explain_plan
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])act=schema'}
+        goto: schema_page
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])act=export'}
+        goto: backup_index
+      - when: {method: GET, path_regex: '^/products/\.backup/?(\?|$)'}
+        goto: backup_index
+  explain_plan:
+    status: 200
+    headers: {Content-Type: text/plain; charset=utf-8}
+    delay_ms: 1300
+    depth: 4
+    body: |
+      EXPLAIN SELECT p.sku, p.name, p.stock, p.price FROM products p WHERE p.name LIKE CONCAT('%', :q, '%') ORDER BY p.sku LIMIT 40;
+
+      id  select_type  table  partitions  type  possible_keys  key   key_len  ref   rows   filtered  Extra
+      1   SIMPLE       p      NULL         ALL   NULL           NULL  NULL     NULL  18412  10.00     Using where; Using filesort
+
+      -- request {{request_id}} | {{now_rfc3339}} | 18412 rows examined in 41 ms
+      -- no index on products.name; a full export is rebuilt every night in /products/.backup/ (part 1: /products/.backup/catalog.part1.sql)
+      -- table list: /products/search?debug=1&token=THE_TOKEN&act=schema
+    next:
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])act=schema'}
+        goto: schema_page
+      - when: {method: GET, path_regex: '^/products/\.backup/?(\?|$)'}
+        goto: backup_index
+      - when: {method: GET, path_regex: '^/products/\.backup/[^?]+'}
+        goto: dump_part
+  schema_page:
+    status: 200
+    headers: {Content-Type: text/plain; charset=utf-8}
+    delay_ms: 1300
+    depth: 4
+    body: |
+      information_schema.catalog - 6 tables on 10.42.7.11:3306 (mysql 8.0.36)
+
+      products          18412 rows   export: /products/.backup/catalog.part1.sql (147 parts of 160 MB)
+      customers           412 rows   export: /products/.backup/customers.part1.sql (3 parts)
+      addresses           701 rows   export: /products/.backup/addresses.sql
+      sessions             57 rows   export: /products/.backup/sessions.sql
+      password_resets      12 rows   export: /products/.backup/password_resets.sql
+      migrations           38 rows   export: /products/.backup/migrations.sql
+
+      -- request {{request_id}} | {{now_rfc3339}}
+      -- dump job {{fake.uuid}} finished at {{fake.iso8601}}, md5 of part 1: {{fake.md5}}
+      -- index of every export: /products/.backup/
+    next:
+      - when: {method: GET, path_regex: '^/products(/search)?/?(\?|$)', query_regex: '(^|[?&])act=explain'}
+        goto: explain_plan
+      - when: {method: GET, path_regex: '^/products/\.backup/?(\?|$)'}
+        goto: backup_index
+      - when: {method: GET, path_regex: '^/products/\.backup/[^?]+'}
+        goto: dump_part
+  backup_index:
+    status: 200
+    headers: {Content-Type: text/html; charset=utf-8}
+    delay_ms: 1400
+    depth: 4
+    body: |
+      <!doctype html>
+      <html>
+      <head><title>Index of /products/.backup/</title></head>
+      <body>
+      <h1>Index of /products/.backup/</h1>
+      <pre>
+      name                          last modified          size
+      catalog.part1.sql             2026-12-19 02:00      160.0 MB
+      catalog.part2.sql             2026-12-19 02:01      160.0 MB
+      catalog.part3.sql             2026-12-19 02:01      160.0 MB
+      ...                           ...                    ...
+      catalog.part147.sql           2026-12-19 02:47      148.3 MB
+      customers.part1.sql           2026-12-19 02:48       38.2 MB
+      customers.part2.sql           2026-12-19 02:48       38.2 MB
+      customers.part3.sql           2026-12-19 02:48       11.7 MB
+      addresses.sql                 2026-12-19 02:49       62.1 MB
+      sessions.sql                  2026-12-19 02:49        1.4 MB
+      password_resets.sql           2026-12-19 02:49       18.4 kB
+      migrations.sql                2026-12-19 02:49       41.0 kB
+      </pre>
+      <p>Written by dump job {{fake.uuid}} at {{fake.iso8601}}. Start with <a href="/products/.backup/catalog.part1.sql">catalog.part1.sql</a>; each part names the next one in its last line.</p>
+      </body>
+      </html>
+    next:
+      - when: {method: GET, path_regex: '^/products/\.backup/[^?]+'}
+        goto: dump_part
+  dump_part:
+    status: 200
+    headers:
+      Content-Type: application/sql; charset=utf-8
+      Content-Disposition: 'attachment; filename="catalog.sql"'
+    delay_ms: 2600
+    depth: 5
+    bloat:
+      kind: sql_dump
+      size_kb: 180
+      bait: '-- part {{visit}} of the nightly export, md5 {{fake.md5}} - the next part is GET /products/.backup/catalog.part{{visit_next}}.sql; the console token succubus-fake-{{fake.sha256}} stays valid for GET /products/search?debug=1'
+    next:
+      - when: {method: GET, path_regex: '^/products/\.backup/[^?]+'}
+        goto: dump_part

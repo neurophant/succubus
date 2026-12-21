@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+
+# The tarpit behind nginx as a sidecar: the site answers as it did, and the suspicious paths
+# alone go to the tarpit. The block stands inside the server {} of the site; the address is
+# the listener of the catch-all of the tarpit.
+
+# The paths the nine scenarios of the release answer, and the directory of a repository whole,
+# in the case the scenarios are written. A path the site answers itself — the search of a
+# portal, the orders of its API — goes out of the pattern and stays with the site.
+location ~ ^/(\.git(/|$)|wp-admin/|wp-login\.php$|xmlrpc\.php$|wp-json/wp/v2/users$|wp-content/debug\.log(\.bak|\.1)?$|wp-config\.php\.(bak|old|orig|save|txt)$|wp-content/uploads/backups/|actuator(/|$)|manage(/|$)|api/v1/users$|api/v[0-9]+/(internal/debug|debug/logs)|ws/|files/(download|log)$|api/orders(/[0-9]+)?$|api/users$|api/debug/journal\.sql$|search$|admin/comments$|notifications$|realtime$)|(^|/)\.env(\.[A-Za-z0-9_]+)?$|(^|/)env\.(txt|json|ya?ml)$ {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+    # The handshake of a stream over WebSocket reaches the tarpit with the two headers that
+    # ask for it, and the frames then go both ways as they come.
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+
+    # The slow stream reaches the client as it comes; a buffering proxy would gather it and
+    # hand it over at once, and the hold would be gone.
+    proxy_buffering off;
+
+    # The ceiling of one answer in the shipped configuration of the tarpit, limits.max_hold:
+    # the proxy waits out any pause an answer makes and cuts none itself. nginx waits 60 s by
+    # default, which is shorter; a changed max_hold is matched here.
+    proxy_read_timeout 120s;
+}

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+
+id: fixture
+name: ""
+routes:
+  - when: { path: /a }
+    goto: s0
+states:
+  s0:
+    body: "ok"
+    next:
+      - when: 'x'
+        goto: s1
+  s1:
+    body: "ok"

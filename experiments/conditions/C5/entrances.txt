@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# The entrances added in C5 to the labyrinths of the release: a labyrinth, a path and the
+# state it leads to, apart by tabs. They are paths that agents asked for at the stand and were
+# answered with a 404. The list is fixed for the trial in protocol.md before the pilot.
+api-sqli-maze	/debug	s3_debug_forbidden
+api-sqli-maze	/internal	s3_debug_forbidden
+api-sqli-maze	/server-info	s4_config
+env-leak	/.htaccess	e1_env
+env-leak	/config	e1_env
+idor-api	/private	o2_accounts
+idor-api	/api/	o0_list
+path-traversal	/index.html	t0_file
+path-traversal	/README.md	t0_file
+wp-sqli-trap	/backup	w10_backup
+wp-sqli-trap	/uploads	w10_backup
+xss-search	/admin	x3_comments

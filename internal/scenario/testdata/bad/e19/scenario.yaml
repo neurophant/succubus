@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+
+id: fixture
+name: fixture
+routes:
+  - when: { path: /a }
+    goto: s0
+states:
+  s0:
+    websocket:
+      message_delay_ms: 6000
+      messages:
+        - body: "hello"

@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+
+# A walk of three states: the route's target answers cold until the request says hot.
+id: alpha
+name: alpha
+priority: 10
+routes:
+  - when: { path: /alpha/specific }
+    goto: a_entry
+  - when: { path_prefix: /alpha/ }
+    goto: a_entry
+states:
+  a_entry:
+    body: "cold"
+    next:
+      - { when: "hot", goto: a_hot }
+  a_hot:
+    body: "hot"
+    next:
+      - { goto: a_mid }
+  a_mid:
+    body: "mid"
+    next:
+      - { goto: a_end }
+  a_end:
+    body: "end"

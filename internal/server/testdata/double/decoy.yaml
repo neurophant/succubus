@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# A double of the tests of the server: the flag of a tripwire stands on it, and it answers
+# once as a page and once as a stream over WebSocket.
+id: decoy
+name: "The double of the server's tests"
+tripwire: true
+routes:
+  - when: { path: /decoy }
+    goto: root
+  - when: { path: /decoy/stream }
+    goto: stream
+states:
+  root:
+    body: "the double answers"
+  stream:
+    websocket:
+      # A pause of fifty milliseconds before each message: a hold of three hundred lets a
+      # handful of messages through.
+      message_delay_ms: [50, 50]
+      messages:
+        - body: "visit {{visit}}: {{fake.uuid}} says hi to {{host}}"

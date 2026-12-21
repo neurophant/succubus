@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+
+# A scenario of the priority of the one before it, with a narrower prefix and one exact path.
+id: bbb
+name: bbb
+priority: 5
+routes:
+  - when: { path_prefix: /common/x/ }
+    goto: q_entry
+  - when: { path: /bb }
+    goto: q_entry
+states:
+  q_entry:
+    body: "bbb"

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+
+# The schema of the configuration that golangci-lint of the second major version reads.
+version: "2"
+
+linters:
+  enable:
+    - gosec
+    - misspell
+    - revive
+  settings:
+    gosec:
+      # The tarpit's randomness is seeded and deterministic by design; crypto/rand has no place in it.
+      excludes:
+        - G404

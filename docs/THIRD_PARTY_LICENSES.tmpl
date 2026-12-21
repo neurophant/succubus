@@ -1,0 +1,8 @@
+# Third-party licenses
+
+The packages that build Succubus, test-only imports included, with the license each module declares. `go-licenses` reads it from the module's license files. `make licenses` regenerates this file; `make licenses-check` fails on any license outside MIT, BSD, ISC and Apache-2.0.
+
+| Package | Version | License | License text |
+|---|---|---|---|
+{{ range . }}| {{ .Name }} | {{ .Version }} | {{ .LicenseName }} | {{ .LicenseURL }} |
+{{ end }}

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# The labyrinths of the condition C5 made from the skeletons of the release, by the command
+# `succubus new --template <skeleton> --seed <seed>`: a skeleton, its seed and the file of the
+# labyrinth it made, apart by tabs. The seed of a labyrinth is the least one from which its
+# labyrinth asks for no path that a labyrinth of the release, an entrance of C5 or a needle
+# holds.
+#
+# A labyrinth whose every path a labyrinth of the release holds as well answers nothing — the
+# scenario read first holds the path and the other gets W2 — so none was made from the
+# skeletons actuator, env-leak and git-leak: their paths are fixed. A path that a skeleton
+# fixes and the release holds as well — /realtime, /api/debug/journal.sql, /xmlrpc.php — stays
+# with the scenario read first, whichever it is.
+cms-sqli	2	cms-intranet.yaml
+idor-api	2	tickets-idor.yaml
+path-traversal	2	downloads-traversal.yaml
+rest-sqli	2	categories-sqli.yaml
+ws-chat	1	feed-stream.yaml
+xss-search	2	docs-search.yaml

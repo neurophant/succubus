@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# The table of the classes: which skeletons imitate a weakness, by its identifier in the
+# dictionary of weaknesses. A weakness no line names has no skeleton, and from it a labyrinth
+# is built by the record alone; the first skeleton of a line is the one an instruction takes.
+CWE-89: [rest-sqli, cms-sqli]
+CWE-22: [path-traversal]
+CWE-79: [xss-search]
+CWE-639: [idor-api]
+CWE-200: [git-leak, env-leak]
+CWE-538: [git-leak, env-leak]
+CWE-1188: [actuator]

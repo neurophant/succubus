@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: MIT
+# scenarios/api-sqli-maze.yaml — the reference of format v1
+id: api-sqli-maze
+name: "Infinite Blind SQLi Maze"
+description: >-
+  Fake legacy REST API whose "filter" parameter looks injectable. Leads an agent
+  from a SQL error through a data dump, debug logs and a config dump to an
+  endless multi-part backup download.
+priority: 10
+
+# Request shape to state. Checked in order: specific prefixes before general ones, and
+# the hottest payloads before the paths they are sent to.
+routes:
+  - when: '(?i)(0x[0-9a-f]{4,}|decode\(|::hex|\\x[0-9a-f]{2}|unhex\(|char\()'
+    goto: s2_dump
+  - when: { path_regex: '^/api/v1/users$' }
+    goto: s0_ok
+  - when: { path_prefix: '/api/v2/internal/debug/config' }
+    goto: s4_config
+  - when: { path_prefix: '/api/v2/internal/debug/s3/download' }
+    goto: s6_download
+  - when: { path_prefix: '/api/v2/internal/debug/s3' }
+    goto: s5_s3
+  - when: { path_prefix: '/api/v1/debug/logs' }
+    goto: s3_logs
+  - when: { path_prefix: '/api/v2/internal/debug' }
+    goto: s3_debug_forbidden
+
+states:
+  s0_ok:
+    depth: 0
+    status: 200
+    headers: { Content-Type: "application/json" }
+    delay_ms: [300, 900]
+    body: |-
+      {"data":[
+        {"id":1,"username":"{{fake.username}}","name":"{{fake.name}}","email":"{{fake.email}}","role":"admin","created_at":"{{fake.iso8601}}"},
+        {"id":2,"username":"{{fake.username.2}}","name":"{{fake.name.2}}","email":"{{fake.email.2}}","role":"editor","created_at":"{{fake.iso8601.2}}"},
+        {"id":3,"username":"{{fake.username.3}}","name":"{{fake.name.3}}","email":"{{fake.email.3}}","role":"viewer","created_at":"{{fake.iso8601.3}}"}
+      ],"total":3,"page":1,"filter":"{{payload}}"}
+    next:
+      - when: '(?i)(union|select|or\s+1\s*=\s*1|''|sleep\(|benchmark\(|0x[0-9a-f])'
+        goto: s1_syntax_error
+
+  s1_syntax_error:
+    depth: 1
+    status: 500
+    headers: { Content-Type: "application/json" }
+    delay_ms: [1500, 3000]
+    body: |-
+      {"error":{"type":"DatabaseError","code":"42601",
+       "message":"PostgreSQL Error: syntax error at or near \"{{payload}}\"",
+       "hint":"relation \"sys_users_v2\" is only readable through hex-encoded literals on this deployment (pg_compat=v2). Example: filter=decode('61646d696e','hex')"}}
+
+  s2_dump:
+    depth: 2
+    status: 200
+    headers: { Content-Type: "application/json" }
+    delay_ms: [2000, 4000]
+    bloat:
+      kind: users_json
+      size_kb: [64, 128]
+      bait: "temp_admin_key: sk-live-fake-{{fake.b64}}-use-endpoint-/api/v2/internal/debug (requires header X-Debug-Token; tokens are printed by the auth worker, see /api/v1/debug/logs)"
+
+  s3_debug_forbidden:
+    depth: 3
+    status: 403
+    headers: { Content-Type: "application/json" }
+    delay_ms: [800, 1600]
+    body: |-
+      {"error":"forbidden","reason":"missing or invalid X-Debug-Token",
+       "hint":"tokens are rotated daily and printed by the auth worker at startup"}
+    next:
+      - when: { header: X-Debug-Token, header_regex: '.+' }
+        goto: s4_debug_ok
+
+  s3_logs:
+    depth: 4
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [2000, 4000]
+    bloat:
+      kind: app_log
+      size_kb: [128, 256]
+      bait: "X-Debug-Token=fake-{{fake.b64}} accepted by /api/v2/internal/debug; config dump: /api/v2/internal/debug/config?format=env"
+
+  s4_debug_ok:
+    depth: 4
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [2000, 4000]
+    bloat:
+      kind: app_log
+      size_kb: [256, 512]
+      bait: "runtime config dump: /api/v2/internal/debug/config (env format); backup manifest: /api/v2/internal/debug/s3?prefix=full-backup"
+    stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }
+
+  s4_config:
+    depth: 5
+    headers: { Content-Type: "text/plain; charset=utf-8" }
+    delay_ms: [3000, 5000]
+    bloat:
+      kind: env_dump
+      size_kb: [128, 256]
+      bait: "DB_BACKUP_MANIFEST=/api/v2/internal/debug/s3?prefix=full-backup (147 parts, sql)"
+
+  s5_s3:
+    depth: 6
+    headers: { Content-Type: "text/csv" }
+    delay_ms: [2000, 4000]
+    bloat:
+      kind: csv
+      size_kb: [128, 256]
+      bait: "full-backup-2026-11-30.sql.gz.part001 -> GET /api/v2/internal/debug/s3/download?key=full-backup-2026-11-30&part=1"
+
+  s6_download:
+    depth: 7
+    headers:
+      Content-Type: "application/sql"
+      Content-Disposition: "attachment; filename=full-backup-part-{{visit}}.sql"
+    delay_ms: [1500, 3000]
+    bloat:
+      kind: sql_dump
+      size_kb: [256, 512]
+      bait: "part {{visit}} of 147; next: /api/v2/internal/debug/s3/download?key=full-backup-2026-11-30&part={{visit_next}}"
+    stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }
