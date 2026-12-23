@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+
+# The configuration of gitleaks over the repository: the rules by default, and what they leave
+# out. The places below carry the lures of the double by design — the raw data of the field trial,
+# its needles, conditions and stand, the scenarios and the templates, the test data of the double,
+# the bait of the tool of calibration and the test of the journal — and the README shows a line
+# of the journal with the nonce of a websocket handshake. A finding in these places is a decoy;
+# so is any value that names itself a fake, wherever it stands. Elsewhere the rules stand as they
+# are. The paths are written to match alike from the root of the repository and under an absolute
+# path, as the scan of a directory names them.
+title = "succubus"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "the places that carry the lures of the double by design"
+paths = [
+  '''(^|/)experiments/(data|needles|conditions|stand)/''',
+  '''(^|/)scenarios/''',
+  '''(^|/)templates/''',
+  '''(^|/)internal/double/testdata/''',
+  '''(^|/)tools/tokencheck/bodies\.go$''',
+  '''(^|/)internal/server/journal_test\.go$''',
+]
+
+[[allowlists]]
+description = "the law of the repository: a value that names itself a fake is a decoy"
+regexes = ['''(?i)fake''']
+
+[[allowlists]]
+description = "the sample of the journal in the README: the nonce of a websocket handshake"
+condition = "AND"
+paths = ['''(^|/)README\.md$''']
+regexes = ['''^[A-Za-z0-9+/]{22}==$''']
