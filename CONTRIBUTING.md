@@ -43,7 +43,8 @@ A pull request stands on a green `make ci` on the machine that made it, and on t
 the workflow of the repository, [`.github/workflows/ci.yml`](.github/workflows/ci.yml): on every
 push to a branch and on every pull request it runs `make ci`, cross-builds the binary for the
 eight targets — linux on amd64, arm64, arm and 386; windows on amd64 and arm64; freebsd and
-openbsd on amd64 — and checks the Python under `research/` by `make lint-py typecheck test-py`.
+openbsd on amd64. The check of the Python under `research/` — `make lint-py typecheck test-py` —
+runs by hand alone: its job in the workflow is off since 0.2.0.
 The coverage of the statements is the last line of the table it prints — `total:` — a number to
 read and not a bound: on the tree of the first release it stands at 91.4 per cent.
 

@@ -34,15 +34,17 @@ jobs:
       - run: make ci
 
   # The programs of Python of the research, under the environment uv makes from their lock.
-  research:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.9.8"
-          working-directory: research
-      - run: make lint-py typecheck test-py
+  # Off since 0.2.0 by the decision of the owner: the research stands as it was measured and
+  # does not change with the versions to come. The targets stay in the Makefile for a run by hand.
+  # research:
+  #   runs-on: ubuntu-24.04
+  #   steps:
+  #     - uses: actions/checkout@v7
+  #     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+  #       with:
+  #         version: "0.9.8"
+  #         working-directory: research
+  #     - run: make lint-py typecheck test-py
 
   # The binary builds for every platform the release ships and for every platform the
   # cross-build keeps green.
