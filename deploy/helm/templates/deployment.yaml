@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+{{/*
+The tarpit as one deployment: the image, the configuration and the set from the two
+ConfigMaps, and an empty volume for the journal. The pod stands the level restricted of the
+security of pods: its own user without privileges, a root of the file system read only, no
+capability, no gain of privileges. The listener of the management stays on the loopback of
+the pod: `kubectl port-forward <pod> 9091:9091` reaches it from the machine of the operator,
+and `kubectl exec <pod> -- /succubus reload` from inside the pod - the binary alone, for the
+image carries no shell.
+*/}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "succubus.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "succubus.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "succubus.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "succubus.labels" . | nindent 8 }}
+    spec:
+      # The tarpit talks to no API of the cluster: no token of a service account enters the pod.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: succubus
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          args: ["serve", "--config", "/etc/succubus/config.yaml", "--scenarios", "/scenarios", "--log-format", "json"]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9091
+          # The listener of the catch-all answers as soon as the run serves: on it the kubelet
+          # looks at the pod. The management listens on the loopback of the pod alone, where no
+          # probe of the kubelet reaches. The listener binds forty milliseconds after the start of
+          # the run, measured on the host three times. A probe asked inside its initial delay is
+          # not asked again until a whole period passes, and a probe asked at the start of the
+          # container — the default — can land before the bind and write its warning into the
+          # events of the pod: so each probe waits a second, the least the field counts, and the
+          # readiness asks every second — with the period of ten seconds by default the pod stood
+          # Ready eleven seconds after kubectl apply, measured over four starts.
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 1
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 1
+          volumeMounts:
+            - name: config
+              mountPath: /etc/succubus
+              readOnly: true
+            - name: scenarios
+              mountPath: /scenarios
+              readOnly: true
+            - name: journal
+              mountPath: /var/lib/succubus
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "succubus.fullname" . }}-config
+        - name: scenarios
+          configMap:
+            name: {{ include "succubus.fullname" . }}-scenarios
+        # The journal of the requests when log.requests_file of the configuration names a file
+        # under /var/lib/succubus: an empty volume, gone with the pod.
+        - name: journal
+          emptyDir: {}

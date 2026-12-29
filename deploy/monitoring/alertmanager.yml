@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+
+# Where the alarms go. Every alarm is grouped by its name and sent to the receiver below, a
+# webhook: put the address of your receiver in url — a chat, a ticket system, anything that takes
+# a POST of JSON. Alertmanager takes no empty address, so the address names the discard port of
+# the loopback: with it left as it is, nothing reaches anyone, and the alarms stand in the API of
+# Alertmanager, http://127.0.0.1:9093/api/v2/alerts.
+route:
+  receiver: webhook
+  group_by: [alertname]
+
+receivers:
+  - name: webhook
+    webhook_configs:
+      # your receiver:
+      # url: <the address that takes the POST>
+      - url: http://127.0.0.1:9/hook

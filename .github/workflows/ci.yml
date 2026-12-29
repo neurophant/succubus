@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: MIT
+
+# The checks of the repository on every push to a branch and on every pull request: the targets
+# a contributor runs by hand before a pull request, each run once.
+
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+# The checks read the tree and write nothing: the token of the workflow reaches the tree alone.
+permissions:
+  contents: read
+
+jobs:
+  # The module of the product: what `make ci` runs - the static analysis, the tests with the
+  # race detector under the table of the coverage, the scan for vulnerabilities, the check of
+  # the licenses and of the headers - after the linter of Go is installed for the Makefile.
+  product:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # Installed alone, at the version the lint of the Makefile passes with on the machine of
+      # the author: `make` runs it.
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          install-only: true
+      - run: make ci
+
+  # The programs of Python of the research, under the environment uv makes from their lock.
+  research:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.9.8"
+          working-directory: research
+      - run: make lint-py typecheck test-py
+
+  # The binary builds for every platform the release ships and for every platform the
+  # cross-build keeps green.
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Cross-build the eight targets
+        run: |
+          for target in linux/amd64 linux/arm64 linux/arm linux/386 windows/amd64 windows/arm64 freebsd/amd64 openbsd/amd64; do
+            GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 go build -o /dev/null ./cmd/succubus
+            echo "built $target"
+          done

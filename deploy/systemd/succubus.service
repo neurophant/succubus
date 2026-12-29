@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+#
+# The tarpit as a service of the system: the configuration and the labyrinths under
+# /etc/succubus, the run under a user of its own, made before the first start:
+#
+#   useradd --system --no-create-home --shell /usr/sbin/nologin succubus
+#
+# A service of the user's own session — systemctl --user — takes the same lines with the paths
+# of the directory of the operator in place of /etc/succubus and without User.
+
+[Unit]
+Description=Succubus, an HTTP tarpit for autonomous LLM agents
+After=network.target
+
+[Service]
+ExecStart=succubus serve --config /etc/succubus/config.yaml --scenarios /etc/succubus/scenarios
+ExecReload=/bin/kill -HUP $MAINPID
+User=succubus
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

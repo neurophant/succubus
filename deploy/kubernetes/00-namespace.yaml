@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+
+# The tarpit in a cluster of Kubernetes: five files, applied by one command -
+#     kubectl apply -f deploy/kubernetes/
+# The files are applied by their names, and the number of each name keeps the namespace
+# first: without it the ConfigMap and the Deployment fail on a cluster that has no namespace
+# yet. The chart of deploy/helm stands for the same objects, parameterized.
+#
+# This file is the namespace of the tarpit. Its label of the standard of security of pods
+# makes the cluster refuse a pod that does not stand the level restricted: the deployment
+# of the tarpit does.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: succubus
+  labels:
+    app.kubernetes.io/name: succubus
+    pod-security.kubernetes.io/enforce: restricted

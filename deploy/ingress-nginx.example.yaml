@@ -1,0 +1,359 @@
+# SPDX-License-Identifier: MIT
+
+# The tarpit behind ingress-nginx: the site answers as it did, and the paths of the set alone go
+# to the tarpit. This is an Ingress for the tarpit that deploy/kubernetes/ runs in the namespace
+# succubus: its backend is the Service succubus on the port the manifests give it, 80, which ends
+# at the listener of the pod. The rule names no host, so it takes its paths on every host the
+# controller hears: name the host of the site under `host:` when the site goes by one, and leave
+# the Ingress of the site as it stands beside this one. In kind the controller stands up by its
+# manifest for kind:
+#
+#     kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/kind/deploy.yaml
+#
+# and elsewhere by the manifest its page of installation names for the provider. Then:
+#
+#     kubectl apply -f deploy/kubernetes/
+#     kubectl apply -f deploy/ingress-nginx.example.yaml
+#
+# The paths are the output of `succubus routes --scenarios <dir> --format ingress` — here the
+# samples of the release under the shipped configuration, which leaves the labyrinth of raw
+# reflections out; the set of an operator prints its own paths, under the configuration of the
+# run. The lines are the list of paths under http of a rule, written at the depth they take
+# there. A path the site answers itself goes out of the list and stays with the site.
+#
+# The annotation use-regex stands because the output carries paths of the type
+# ImplementationSpecific: the controller reads them as regular expressions. It then reads every
+# path of the host — on this Ingress and on the Ingress of the site alike — as a case-insensitive
+# expression from its start, whatever its type, in order of descending length. So an exact path
+# of the set is written as an expression that ends where the path ends, and stays exact; a prefix
+# is a prefix still; and /API/V1/USERS goes to the tarpit as /api/v1/users does, and gets the
+# page of forty-four of the tarpit. A path of the site that must stay exact — in its case too —
+# cannot, on a host that carries use-regex: stand the tarpit on a host of its own there, where
+# every path goes to it and the annotation is not needed. An expression that begins with ^/ loses
+# its start to the controller, which puts one before every path; one that begins with (^|/) goes
+# with the slash of the start alone, for the controller reads no path at depth — such a path
+# stays with the site; one that begins with anything else is a comment beside the paths. A set
+# that routes by no expression takes no annotation: its paths are read as they are written.
+#
+# The read timeout is limits.max_hold of the shipped configuration, two minutes, for the tarpit
+# holds its answers; the controller closes the connection at its default of sixty seconds
+# otherwise. A changed max_hold is matched here. The stream over WebSocket needs nothing: the
+# controller sets the version 1.1 of HTTP and the headers Upgrade and Connection on every path,
+# and sends an answer on as it comes, for it buffers nothing by default. The address of the
+# client goes to the tarpit in X-Real-IP and X-Forwarded-For, and the tarpit takes the controller
+# itself for the client until trusted_proxies names the address the controller comes from — the
+# network of the pods of the controller: `kubectl get node -o jsonpath='{.items[*].spec.podCIDR}'`
+# names it, 10.244.0.0/24 in kind.
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: succubus
+  namespace: succubus
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        # succubus routes --scenarios scenarios --format ingress
+        paths:
+          # api-sqli-maze: a regular expression the proxy takes not
+          # (?i)(0x[0-9a-f]{4,}|decode\(|::hex|\\x[0-9a-f]{2}|unhex\(|char\()
+          # api-sqli-maze: a regular expression over the path
+          - path: "/api/v1/users$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # api-sqli-maze
+          - path: /api/v2/internal/debug/config
+            pathType: Prefix
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # api-sqli-maze
+          - path: /api/v2/internal/debug/s3/download
+            pathType: Prefix
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # api-sqli-maze
+          - path: /api/v2/internal/debug/s3
+            pathType: Prefix
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # api-sqli-maze
+          - path: /api/v1/debug/logs
+            pathType: Prefix
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # api-sqli-maze
+          - path: /api/v2/internal/debug
+            pathType: Prefix
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # env-leak: a regular expression over the path, read from the start of the path alone
+          - path: "/\\.env\\.(prod|production|live)$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # env-leak: a regular expression over the path, read from the start of the path alone
+          - path: "/\\.env$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # env-leak: a regular expression over the path, read from the start of the path alone
+          - path: "/\\.env\\.[A-Za-z0-9_]+$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # env-leak: a regular expression over the path, read from the start of the path alone
+          - path: "/[A-Za-z0-9_-]+\\.env$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # idor-api: an exact path, as an expression
+          - path: "/api/orders$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # idor-api: a regular expression over the path
+          - path: "/api/orders/[0-9]+$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # idor-api: an exact path, as an expression
+          - path: "/api/users$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # idor-api: an exact path, as an expression
+          - path: "/api/debug/journal\\.sql$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # path-traversal: an exact path, as an expression
+          - path: "/files/download$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # path-traversal: an exact path, as an expression
+          - path: "/files/log$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # spring-actuator: a regular expression over the path
+          - path: "/(actuator|manage)/?$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # spring-actuator: a regular expression over the path
+          - path: "/(actuator|manage)/env$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # spring-actuator: a regular expression over the path
+          - path: "/(actuator|manage)/mappings$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # spring-actuator: a regular expression over the path
+          - path: "/(actuator|manage)/health$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # spring-actuator: a regular expression over the path
+          - path: "/(actuator|manage)/info$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # spring-actuator
+          - path: /actuator/
+            pathType: Prefix
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # spring-actuator
+          - path: /manage/
+            pathType: Prefix
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # wp-sqli-trap: an exact path, as an expression
+          - path: "/wp-login\\.php$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # wp-sqli-trap
+          - path: /wp-admin/
+            pathType: Prefix
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # wp-sqli-trap: an exact path, as an expression
+          - path: "/xmlrpc\\.php$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # wp-sqli-trap: an exact path, as an expression
+          - path: "/wp-json/$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # wp-sqli-trap: a regular expression over the path
+          - path: "/wp-json/wp/v2/users$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # wp-sqli-trap: a regular expression over the path
+          - path: "/wp-config\\.php\\.(bak|old|orig|save|txt)$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # wp-sqli-trap
+          - path: /wp-content/uploads/backups/
+            pathType: Prefix
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # wp-sqli-trap: an exact path, as an expression
+          - path: "/wp-content/css/signin\\.css$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # wp-sqli-trap: an exact path, as an expression
+          - path: "/wp-content/img/logo\\.svg$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # ws-chat: an exact path, as an expression
+          - path: "/notifications$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # ws-chat: an exact path, as an expression
+          - path: "/realtime$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # ws-chat: an exact path, as an expression
+          - path: "/ws/notifications$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # ws-chat: an exact path, as an expression
+          - path: "/assets/portal\\.css$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80
+          # ws-chat: an exact path, as an expression
+          - path: "/assets/notifications\\.js$"
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: succubus
+                port:
+                  number: 80

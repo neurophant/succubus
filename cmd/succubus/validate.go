@@ -14,22 +14,34 @@ import (
 
 func newValidateCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "validate",
-		Short: "Check the configuration and the scenarios",
-		Args:  cobra.NoArgs,
-		RunE:  runValidate,
+		Use:     "validate",
+		Short:   "Check the configuration and the scenarios",
+		GroupID: groupCheck,
+		Example: `# the set and the configuration of the working directory
+succubus validate --scenarios scenarios --config config.yaml
+# the samples of the binary
+succubus validate --demo`,
+		Args: cobra.NoArgs,
+		RunE: runValidate,
 	}
 	cmd.Flags().String("config", defaultConfig, "path to the YAML configuration")
 	cmd.Flags().String("scenarios", defaultScenarios, "directory with the scenario files")
+	addDemoFlag(cmd)
 	return cmd
 }
 
-// runValidate loads the configuration and the scenarios of the command's paths — the
-// scenarios under the limits of the configuration — and fails on any error of either.
+// runValidate loads the configuration and the set of the command's paths — the scenarios under
+// the limits of the configuration, or the samples embedded in the binary — and fails on any
+// error of either.
 func runValidate(cmd *cobra.Command, _ []string) error {
 	opts := app.Options{Err: cmd.ErrOrStderr()}
 	opts.ConfigPath, _ = cmd.Flags().GetString("config")
 	opts.ScenariosDir, _ = cmd.Flags().GetString("scenarios")
+	demo, err := demoOf(cmd)
+	if err != nil {
+		return err
+	}
+	opts.Demo = demo
 	standing, err := app.Load(opts)
 	if err != nil {
 		return err

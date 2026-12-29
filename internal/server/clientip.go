@@ -47,6 +47,24 @@ func clientIP(r *http.Request, trusted []netip.Prefix) string {
 	return client.String()
 }
 
+// scheme returns the scheme the site was asked by: https on a connection of TLS, or when
+// a trusted proxy reports https in X-Forwarded-Proto; http otherwise, whatever a client
+// that is not trusted says.
+func scheme(r *http.Request, trusted []netip.Prefix) string {
+	if r.TLS != nil {
+		return "https"
+	}
+	remote, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil || !standsFor(trusted, remote.Addr().Unmap()) {
+		return "http"
+	}
+	reported, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+	if strings.EqualFold(strings.TrimSpace(reported), "https") {
+		return "https"
+	}
+	return "http"
+}
+
 // standsFor says whether the networks hold an address.
 func standsFor(networks []netip.Prefix, address netip.Addr) bool {
 	return slices.ContainsFunc(networks, func(network netip.Prefix) bool { return network.Contains(address) })

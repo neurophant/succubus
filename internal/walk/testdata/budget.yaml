@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+# A labyrinth of four states behind literal routes: a budget of two requests reaches two of
+# them and names the other two with the route that leads to each.
+id: budget
+name: "The budget"
+routes:
+  - when: { path: /one }
+    goto: first
+  - when: { path: /two }
+    goto: second
+  - when: { path: /three }
+    goto: third
+  - when: { path: /four }
+    goto: fourth
+states:
+  first:
+    body: one
+  second:
+    depth: 1
+    body: two
+  third:
+    depth: 2
+    body: three
+  fourth:
+    depth: 3
+    body: four

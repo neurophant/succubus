@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+{{/*
+The configuration of the tarpit: the file the run reads at --config, mounted at
+/etc/succubus/config.yaml by the deployment - the value config as a block of text.
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "succubus.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "succubus.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+{{- .Values.config | nindent 4 }}

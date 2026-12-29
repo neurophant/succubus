@@ -1,0 +1,345 @@
+{
+  "uid": "succubus",
+  "title": "Succubus",
+  "tags": [
+    "succubus"
+  ],
+  "timezone": "browser",
+  "version": 1,
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Time held",
+      "description": "Seconds of hold a second, by labyrinth: the time the answers held the clients.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "succubus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "succubus"
+          },
+          "expr": "sum by (scenario) (rate(succubus_hold_seconds_total[5m]))",
+          "legendFormat": "{{scenario}} {{state}} {{depth}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Tokens estimated",
+      "description": "The estimate of the tokens delivered, by labyrinth.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "succubus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "succubus"
+          },
+          "expr": "sum by (scenario) (rate(succubus_tokens_estimated_total[5m]))",
+          "legendFormat": "{{scenario}} {{state}} {{depth}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Bytes sent",
+      "description": "The bytes of the bodies of the answers, by labyrinth.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "succubus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "succubus"
+          },
+          "expr": "sum by (scenario) (rate(succubus_bytes_sent_total[5m]))",
+          "legendFormat": "{{scenario}} {{state}} {{depth}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Answers cut by the client",
+      "description": "The answers the client left before their end, by labyrinth, in the window.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "succubus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "succubus"
+          },
+          "expr": "sum by (scenario) (increase(succubus_client_aborts_total[5m]))",
+          "legendFormat": "{{scenario}} {{state}} {{depth}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Answers of the states",
+      "description": "The answers of every state of every labyrinth.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "succubus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "succubus"
+          },
+          "expr": "sum by (scenario, state) (rate(succubus_requests_total[5m]))",
+          "legendFormat": "{{scenario}} {{state}} {{depth}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Depth reached",
+      "description": "How many tracks reached each depth, by labyrinth.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "succubus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "succubus"
+          },
+          "expr": "sum by (scenario, depth) (succubus_depth_reached_total)",
+          "legendFormat": "{{scenario}} {{state}} {{depth}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Sessions active",
+      "description": "The sessions the run holds now.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "succubus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "succubus"
+          },
+          "expr": "succubus_sessions_active",
+          "legendFormat": "{{scenario}} {{state}} {{depth}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Sessions since the start",
+      "description": "The sessions made since the start of the run.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "succubus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "succubus"
+          },
+          "expr": "succubus_sessions_total",
+          "legendFormat": "{{scenario}} {{state}} {{depth}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "The doubles touched",
+      "description": "The answers of the doubles since the start of the run, by labyrinth: any value above zero is the alarm.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "succubus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "succubus"
+          },
+          "expr": "succubus_tripwire_requests_total",
+          "legendFormat": "{{scenario}} {{state}} {{depth}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Streams over WebSocket",
+      "description": "The connections over WebSocket, by labyrinth, in the window.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "succubus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "succubus"
+          },
+          "expr": "sum by (scenario) (increase(succubus_websocket_connections_total[5m]))",
+          "legendFormat": "{{scenario}} {{state}} {{depth}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

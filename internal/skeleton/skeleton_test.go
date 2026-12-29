@@ -14,8 +14,10 @@ import (
 	"github.com/neurophant/succubus/templates"
 )
 
-// releaseLimits bound the scenarios of the skeletons the way the release loads its own.
-var releaseLimits = scenario.Limits{MaxBloatKB: 512, MaxHoldMS: 5000, MaxBaitBytes: scenario.BaitMaxBytes}
+// releaseLimits bound the scenarios of the skeletons the way the release loads its own, and
+// with the raw reflection allowed: a skeleton is checked as a scenario that stands on its
+// own, and one of them reflects raw.
+var releaseLimits = scenario.Limits{MaxBloatKB: 64, MaxHoldMS: 5000, MaxBaitBytes: scenario.BaitMaxBytes, AllowRaw: true}
 
 // loaded reads the skeletons the binary carries.
 func loaded(t *testing.T) []*Template {
@@ -47,7 +49,7 @@ func TestSkeletons_Valid(t *testing.T) {
 		ids[i] = template.ID
 	}
 	assert.ElementsMatch(t, []string{
-		"rest-sqli", "cms-sqli", "git-leak", "env-leak", "actuator", "path-traversal", "idor-api", "xss-search", "ws-chat",
+		"rest-sqli", "cms-sqli", "env-leak", "actuator", "path-traversal", "idor-api", "xss-search", "ws-chat",
 	}, ids)
 
 	for _, template := range all {

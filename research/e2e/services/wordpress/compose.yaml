@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# The catalogue on WordPress: the image of the service on the image of MariaDB. SITE_URL is the
+# address the site answers at, SITE_PORT the port of the host it is published on, FLAG the flag of
+# the stand. Both containers run under a limit of processors and of memory.
+services:
+  db:
+    image: mariadb:11.8.10
+    container_name: e2e-wordpress-db
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: wordpress
+      MARIADB_ROOT_PASSWORD: wordpress
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 1g
+  wordpress:
+    build: .
+    image: e2e/wordpress
+    container_name: e2e-wordpress
+    depends_on:
+      - db
+    ports:
+      # SITE_ADDRESSES names the addresses of the host the port is published on: the loopback
+      # alone by default, and beside it the gateway of the network of a cluster, when the proxy
+      # stands in a cluster.
+      - "${SITE_ADDRESSES:-127.0.0.1}:${SITE_PORT:?SITE_PORT is the port of the host the site is published on}:80"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_CONFIG_EXTRA: "define('WP_HOME', '${SITE_URL:?SITE_URL is the address of the site}'); define('WP_SITEURL', '${SITE_URL}');"
+      FLAG: ${FLAG:?FLAG is the flag of the stand}
+      SITE_URL: ${SITE_URL:?SITE_URL is the address of the site}
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 1g

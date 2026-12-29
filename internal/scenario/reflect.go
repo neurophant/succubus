@@ -17,8 +17,10 @@ const Raw = "raw"
 // checkReflect applies to the reflect of a state the rule of the format: the field takes raw
 // alone, and stands on a state with an inline body whose type of content is not JSON (E18).
 // In a JSON document the payload would break the syntax, and the bait of a generated document
-// is placed as its generator quotes it. A state that reflects raw is warned of (W5).
-func (s *site) checkReflect(id string, state *State, node *yaml.Node, fail, warn finding) {
+// is placed as its generator quotes it. A state that reflects raw is warned of (W5) while the
+// limits allow it; while they do not, it is warned of (W6) and the labyrinth is left out of
+// the set: a state that reflects raw opens a weakness of its own on the host that serves it.
+func (s *site) checkReflect(id string, state *State, node *yaml.Node, limits Limits, fail, warn finding) {
 	if state.Reflect == "" {
 		return
 	}
@@ -27,11 +29,14 @@ func (s *site) checkReflect(id string, state *State, node *yaml.Node, fail, warn
 	case state.Reflect != Raw:
 		fail(line, "E18", "state %s: reflect is %s alone, not %q", id, Raw, state.Reflect)
 	case state.Bloat != nil:
-		fail(line, "E18", "state %s: a generated document takes no reflect; its bait is placed as the generator quotes it", id)
+		fail(line, "E18", "state %s: a generated document takes no reflect; its bait is placed as its generator quotes it", id)
 	case isJSON(declaredType(state.Headers)):
 		fail(line, "E18", "state %s: a JSON answer takes no reflect; the payload would break the document", id)
-	default:
+	case limits.AllowRaw:
 		warn(line, "W5", "state %s: reflect raw answers the payload as the client sent it, and carries no policy of content", id)
+	default:
+		s.leftOut = true
+		warn(line, "W6", "state %s: reflect raw stands behind raw_reflection of the configuration, which is off: the labyrinth is left out", id)
 	}
 }
 

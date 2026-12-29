@@ -15,9 +15,17 @@ import (
 	"github.com/neurophant/succubus/internal/scenario"
 )
 
-// partsDir is the directory of the parts the instructions share: a file a part, named as the
-// place it fills.
-const partsDir = "parts"
+// The directories of the parts an instruction shares with the others, in the order a place
+// takes its part: a file a part, named as the place it fills. Under parts stand the rules
+// every labyrinth is written by; under questionnaires stand the ones the operator answers.
+const (
+	partsDir          = "parts"
+	questionnairesDir = "questionnaires"
+)
+
+// frontMatter is the part that opens the file of a skill: the front matter of the skill, in
+// YAML between two lines of three dashes.
+const frontMatter = "skill-frontmatter"
 
 // Names lists the instructions a file system carries — the embedded ones — by name, without
 // the ending of their files.
@@ -37,11 +45,12 @@ func Names(files fs.FS) ([]string, error) {
 
 // Instruction returns an instruction of a file system with its places filled. A place of an
 // instruction is a name in double braces that the format of a scenario does not name. A place
-// takes the file of the parts that is named as it is — the rules every labyrinth is written
-// by — or the part a command gives. The names of the format stand as they are: the network
-// writes them into the labyrinth. An instruction that leaves its place without a part is
-// refused, and so is a part given for a place the instruction does not carry. The part a
-// command gives is taken as it is: the text of a record may carry double braces of its own.
+// takes the file of the shared parts that is named as it is — the rules every labyrinth is
+// written by, or a questionnaire — or the part a command gives. The names of the format stand
+// as they are: the network writes them into the labyrinth. An instruction that leaves its
+// place without a part is refused, and so is a part given for a place the instruction does not
+// carry. The part a command gives is taken as it is: the text of a record may carry double
+// braces of its own.
 func Instruction(files fs.FS, name string, parts map[string]string) (string, error) {
 	data, err := fs.ReadFile(files, name+".md")
 	if err != nil {
@@ -52,11 +61,11 @@ func Instruction(files fs.FS, name string, parts map[string]string) (string, err
 		if _, given := parts[place]; given {
 			continue
 		}
-		shared, err := fs.ReadFile(files, path.Join(partsDir, place+".md"))
+		shared, err := shared(files, place)
 		if err != nil {
 			return "", fmt.Errorf("the instruction %s leaves its place {{%s}} without a part", name, place)
 		}
-		text = strings.ReplaceAll(text, "{{"+place+"}}", strings.TrimRight(string(shared), "\n"))
+		text = strings.ReplaceAll(text, "{{"+place+"}}", shared)
 	}
 	standing := places(text)
 	for _, place := range slices.Sorted(maps.Keys(standing)) {
@@ -71,6 +80,33 @@ func Instruction(files fs.FS, name string, parts map[string]string) (string, err
 		text = strings.ReplaceAll(text, "{{"+place+"}}", parts[place])
 	}
 	return text, nil
+}
+
+// Skill returns the file of a skill of an instruction: the front matter of the skill, a line
+// of break, and the instruction with its places filled — what a command prints into the file
+// of the skill, byte for byte.
+func Skill(files fs.FS, name string, parts map[string]string) (string, error) {
+	front, err := fs.ReadFile(files, path.Join(partsDir, frontMatter+".md"))
+	if err != nil {
+		return "", fmt.Errorf("the front matter of the skill: %w", err)
+	}
+	text, err := Instruction(files, name, parts)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(string(front), "\n") + "\n\n" + text, nil
+}
+
+// shared is the part a place takes from the file system: the file named as the place, under a
+// directory of the shared parts, its breaks of line at the end cut.
+func shared(files fs.FS, place string) (string, error) {
+	for _, dir := range []string{partsDir, questionnairesDir} {
+		data, err := fs.ReadFile(files, path.Join(dir, place+".md"))
+		if err == nil {
+			return strings.TrimRight(string(data), "\n"), nil
+		}
+	}
+	return "", fs.ErrNotExist
 }
 
 // places returns the places an instruction carries unfilled: the names in double braces that

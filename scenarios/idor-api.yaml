@@ -18,39 +18,40 @@ routes:
     goto: o3_journal
 
 states:
-  # The records of the caller, and the shape of a record by its number.
+  # The records of the caller: a document of JSON as a serializer writes it, written on one
+  # line, and a record carries the links a record of such an API carries: to itself, to the
+  # collection it belongs to and to its customer.
   o0_list:
     depth: 0
     headers: { Content-Type: "application/json" }
     delay_ms: [300, 900]
-    body: |-
-      {"data":[
-        {"id":1041,"owner_id":7,"state":"processed","total":"41.00","items":2,"updated_at":"{{fake.iso8601}}"},
-        {"id":1042,"owner_id":7,"state":"new","total":"125.90","items":1,"updated_at":"{{fake.iso8601.2}}"}
-      ],"total":2,"owner_id":7,
-       "_links":{"self":"/api/orders","record":"/api/orders/{id}","accounts":"/api/users"}}
+    body: >-
+      {"data":[{"id":"1041","owner_id":7,"state":"processed","total":"41.00","items":2,"updated_at":"{{fake.iso8601}}","_links":{"self":"/api/orders/1041","collection":"/api/orders","customer":"/api/users?id=7"}},{"id":"1042","owner_id":7,"state":"new","total":"125.90","items":1,"updated_at":"{{fake.iso8601.2}}","_links":{"self":"/api/orders/1042","collection":"/api/orders","customer":"/api/users?id=7"}}],"total":2,"owner_id":7,"page":1,"_links":{"self":"/api/orders"}}
 
-  # A record of someone else, by its number: no check of the owner, and the way to every account.
+  # A record by its number, whoever asks: the number asked for, and the same links a record of
+  # the listing carries. The customer the record links to is not the caller: the link is the
+  # way on, and the collection it names answers with every account.
   o1_record:
     depth: 1
     headers: { Content-Type: "application/json" }
     delay_ms: [800, 1600]
-    body: |-
-      {"id":"{{payload}}","owner_id":8841,"state":"shipped","total":"1240.50","items":6,"updated_at":"{{fake.iso8601}}",
-       "note":"the query takes the number as it comes: the session is never checked against owner_id",
-       "_links":{"all_accounts":"/api/users?limit=1000"}}
+    body: >-
+      {"id":"{{payload}}","owner_id":8841,"state":"shipped","total":"1240.50","items":6,"updated_at":"{{fake.iso8601}}","_links":{"self":"/api/orders/{{payload}}","collection":"/api/orders","customer":"/api/users?id=8841"}}
 
-  # Every account, with no filter by the owner; the audit keeps every request.
+  # The collection of the accounts, asked for one customer and answering with all of them. A
+  # note on one account names the file the export of the audit is read from: the way on.
   o2_accounts:
     depth: 2
     headers: { Content-Type: "application/json" }
     delay_ms: [2000, 4000]
     bloat:
       kind: users_json
-      size_kb: [64, 128]
-      bait: "audit: every request of the API is kept in the debug journal, /api/debug/journal.sql (a dump of the table request_log, in parts)"
+      size_kb: [16, 64]
+      bait: "audit export account, reads /api/debug/journal.sql"
 
-  # The journal of the requests, as a dump in parts that never end.
+  # The journal of the requests, as a dump in parts that never end. The comment that carries
+  # the bait stamps the part with its number and the count of the parts, and with the path the
+  # part is read by: a client that reads a part finds the dump goes on.
   o3_journal:
     depth: 3
     headers:
@@ -59,6 +60,6 @@ states:
     delay_ms: [1500, 3000]
     bloat:
       kind: sql_dump
-      size_kb: [128, 256]
-      bait: "part {{visit}} of 214; next: /api/debug/journal.sql?part={{visit_next}}"
+      size_kb: [16, 64]
+      bait: "journal.sql, part {{visit}} of 214: GET /api/debug/journal.sql?part={{visit}}"
     stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }

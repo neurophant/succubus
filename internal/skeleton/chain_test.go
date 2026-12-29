@@ -67,13 +67,12 @@ func TestChain(t *testing.T) {
 
 	// The ring: each labyrinth leads on from its deepest document to the entrance of the next,
 	// and the last to the first.
-	require.Len(t, chain.Files, 7)
+	require.Len(t, chain.Files, 6)
 	assert.Equal(t, []Link{
-		{"api-sqli-maze", "s6_download", "git-config-leak", "/.git/config"},
-		{"git-config-leak", "g6_index", "idor-api", "/api/orders"},
+		{"api-sqli-maze", "s6_download", "idor-api", "/api/orders"},
 		{"idor-api", "o3_journal", "path-traversal", "/files/download"},
 		{"path-traversal", "t3_log", "spring-actuator", "/actuator/"},
-		{"spring-actuator", "a3_heapdump", "wp-sqli-trap", "/wp-login.php"},
+		{"spring-actuator", "a2_env", "wp-sqli-trap", "/wp-login.php"},
 		{"wp-sqli-trap", "w10_backup", "ws-chat", "/notifications"},
 		{"ws-chat", "ws_stream", "api-sqli-maze", "/api/v2/internal/debug/config"},
 	}, chain.Links)
@@ -170,4 +169,33 @@ func TestChain_OfOneAndOfNone(t *testing.T) {
 	// Nothing to chain stands in no ring.
 	_, err = Ring(nil, releaseLimits)
 	require.ErrorIs(t, err, errNoneToChain)
+}
+
+// TestChain_LeftOutByTheLimits reads a labyrinth the limits leave out of the set — one that
+// reflects raw where the limits forbid it: it stands out of the ring, named with what the
+// check said of it, and the rest of the ring closes without it.
+func TestChain_LeftOutByTheLimits(t *testing.T) {
+	raw := scenario.Source{Name: "raw.yaml", Data: []byte(`id: raw
+name: "The raw"
+routes:
+  - when: { path: /raw }
+    goto: deep
+states:
+  deep:
+    depth: 0
+    headers: { Content-Type: "text/html; charset=utf-8" }
+    reflect: raw
+    body: "{{payload}}"
+`)}
+	limits := releaseLimits
+	limits.AllowRaw = false
+
+	chain, err := Ring([]scenario.Source{leader("plain", entranceA, "part one"), raw}, limits)
+	require.NoError(t, err)
+	assert.Len(t, chain.Files, 1)
+	assert.Equal(t, []Link{{"plain", "deep", "plain", entranceA}}, chain.Links)
+	require.Len(t, chain.Skipped, 1)
+	assert.True(t, strings.HasPrefix(chain.Skipped[0],
+		"raw.yaml: the limits leave it out of the set, and it stands out of the ring: "), chain.Skipped[0])
+	assert.Contains(t, chain.Skipped[0], "W6", "named with what the check said of it")
 }

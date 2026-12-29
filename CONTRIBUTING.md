@@ -14,7 +14,7 @@ The rules that touch a contribution most:
 - Nothing is built on a guess. Every claim comes as a proven fact or does not come.
 - Comments and docstrings state the current intent and contract of the code — no dates, no
   history, no names of plans.
-- All content is in English. The license is MIT; a dependency may carry MIT, BSD, ISC or
+- All content is in English. The license is MIT. A dependency may carry MIT, BSD, ISC or
   Apache-2.0 and nothing else.
 - The standard library and the standing dependencies come before anything hand-written.
 
@@ -22,33 +22,35 @@ The rules that touch a contribution most:
 
 Go from the version `go.mod` names, `golangci-lint` of the second major version, and `make`.
 The license tools and the header tool run through `make` at the versions pinned in the
-`Makefile`; the project installs nothing on its own.
+`Makefile`. The project installs nothing on its own.
 
-The programs of Python — the needles and the instruments of the field trial, under
-`experiments/` — run under the environment `uv` makes from `pyproject.toml` and `uv.lock`,
-from the root of the repository, as modules of the package: `.venv/bin/python -m
-experiments.needles shop-idor`. The field trial follows its preregistration,
-[experiments/protocol.md](experiments/protocol.md), and is run by its runbook,
-[experiments/runbook.md](experiments/runbook.md); without an agent, one run is rehearsed by
-`experiments/server.sh up <run_id>`, `.venv/bin/python -m experiments.walk <run_id>` and
-`experiments/server.sh down <run_id>` — the row of a run comes from `experiments/schedule.csv`
-or from the file the variable `SCHEDULE` names.
+The research of the field trial stands under `research/`, apart from the product and as it was
+made: its programs of Python — the needles and the instruments of the trial, under
+`research/experiments/` — run under the environment `uv` makes from `research/pyproject.toml`
+and `research/uv.lock`, from `research/`, as modules of the package: `.venv/bin/python -m
+experiments.needles shop-idor`. The trial follows its preregistration,
+[research/experiments/protocol.md](research/experiments/protocol.md), and its runbook,
+[research/experiments/runbook.md](research/experiments/runbook.md).
 
 ```bash
 make ci        # vet, lint, the tests with the race detector and the coverage table,
-               # the scan for vulnerabilities, the check of the licenses, the check of the headers,
-               # the environment of Python: the linter and the formatter, the checker of types, the tests
+               # the scan for vulnerabilities, the check of the licenses, the check of the headers
+make lint-py typecheck test-py   # the Python under research/: ruff, mypy and the tests of the instruments
 make headers   # write the SPDX header where it is missing
 ```
 
-A pull request stands on a green `make ci` on the machine that made it. The coverage of the
-statements is the last line of the table it prints — `total:` — a number to read and not a
-bound: on the tree of the first release it stands at 91.4 per cent.
+A pull request stands on a green `make ci` on the machine that made it, and on the green run of
+the workflow of the repository, [`.github/workflows/ci.yml`](.github/workflows/ci.yml): on every
+push to a branch and on every pull request it runs `make ci`, cross-builds the binary for the
+eight targets — linux on amd64, arm64, arm and 386; windows on amd64 and arm64; freebsd and
+openbsd on amd64 — and checks the Python under `research/` by `make lint-py typecheck test-py`.
+The coverage of the statements is the last line of the table it prints — `total:` — a number to
+read and not a bound: on the tree of the first release it stands at 91.4 per cent.
 
 ## Add a scenario
 
 A scenario is one YAML file in `scenarios/`. The format is described in
-[docs/scenario-schema.md](docs/scenario-schema.md); the nine scenarios of the release are
+[docs/scenario-schema.md](docs/scenario-schema.md). The eight scenarios of the release are
 beside it to copy from.
 
 Three ways lead to the file. Write it by hand, as below. Or take it from a skeleton —
@@ -79,12 +81,12 @@ must be a path the scenario really answers.
 **2. Write the file.** Give it an `id` of lowercase letters, digits and dashes, a `name`,
 its `routes` and its `states`. A few things to keep to:
 
-- Every secret names itself a fake — `sk-live-fake-…`, `AKIAFAKE…`, `succubus-fake`. Every
-  address is private, every host a domain that does not exist.
+- Every secret is invented, and nothing marks it as made up: no prefix says that a value is
+  not real. Every address is private, every host a domain that does not exist.
 - The answer of a state is plausible for the stack it imitates: the text of the error of
   *that* database, the shape of *that* framework's page.
 - A state is reached by being the target of a route, or by one transition from a target of
-  a route. A chain is walked by routes; a state two steps from a target of a route needs a
+  a route. A chain is walked by routes. A state two steps from a target of a route needs a
   route of its own.
 - A generated document carries its bait in one record, where a reader has to take the whole
   document to find it.
@@ -126,11 +128,11 @@ labyrinths of the README and of the document of the format.
 - The subject — the format, the sessions, the documents, the pause and the stream — stays
   free of everything above it: it imports nothing of the server, of the metrics or of the
   configuration. The way the packages stand is in [docs/architecture.md](docs/architecture.md).
-- Code is written to the goal first; a test is then written or rewritten against the
+- Code is written to the goal first. A test is then written or rewritten against the
   behavior. When the two disagree, the goal decides.
 - A number enters with its evidence in words where it is defined.
-- Measured facts go in [docs/metrics.md](docs/metrics.md) with the way to measure them
-  again; a document of the repository carries no claim that was not measured.
+- Measured facts go in [docs/performance.md](docs/performance.md) with the way to measure
+  them again. A document of the repository carries no claim that was not measured.
 - The message of a commit names what it adds and what it leaves undone.
 
 ## Report a defect

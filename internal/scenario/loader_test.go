@@ -14,8 +14,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// testLimits bound the fixtures the way a configuration would.
+// testLimits bound the fixtures the way a configuration would; the raw reflection stands off,
+// as it stands off by default.
 var testLimits = Limits{MaxBloatKB: 64, MaxHoldMS: 5000, MaxBaitBytes: 320}
+
+// rawLimits are testLimits with the raw reflection allowed, as raw_reflection of a
+// configuration allows it.
+var rawLimits = Limits{MaxBloatKB: 64, MaxHoldMS: 5000, MaxBaitBytes: 320, AllowRaw: true}
 
 func load(t *testing.T, dir string, limits Limits) (*Result, error) {
 	t.Helper()
@@ -23,11 +28,24 @@ func load(t *testing.T, dir string, limits Limits) (*Result, error) {
 }
 
 func TestLoad_Reference(t *testing.T) {
-	res, err := load(t, filepath.Join("..", "..", "scenarios"), Limits{MaxBloatKB: 512, MaxHoldMS: 5000, MaxBaitBytes: 320})
+	const dir = "../../scenarios"
+	files, err := Files(dir)
 	require.NoError(t, err)
+	limits := Limits{MaxBloatKB: 64, MaxHoldMS: 5000, MaxBaitBytes: 320}
 
-	// The raw reflection of the labyrinth of search is the one warning of the release, once
-	// for every state that carries it.
+	sorted := func(warnings []*Issue) bool {
+		// The findings of a file stand in the order of their lines, whatever order the walk
+		// over the states had.
+		return slices.IsSortedFunc(warnings, func(a, b *Issue) int { return cmp.Compare(a.Line, b.Line) })
+	}
+
+	// With the raw reflection allowed, every labyrinth of the directory loads, and the raw
+	// reflection of the labyrinth of search is the one warning of the release, once for every
+	// state that carries it.
+	limits.AllowRaw = true
+	res, err := load(t, dir, limits)
+	require.NoError(t, err)
+	require.Len(t, res.Scenarios, len(files), "every labyrinth of the directory loads")
 	var raw int
 	for _, sc := range res.Scenarios {
 		for _, state := range sc.States {
@@ -41,10 +59,26 @@ func TestLoad_Reference(t *testing.T) {
 		assert.Equal(t, "W5", warning.Rule, warning.String())
 	}
 	assert.Len(t, res.Warnings, raw)
-	// The findings of a file stand in the order of their lines, whatever order the walk over
-	// the states had.
-	assert.True(t, slices.IsSortedFunc(res.Warnings, func(a, b *Issue) int { return cmp.Compare(a.Line, b.Line) }),
-		"the warnings stand in the order of their lines: %v", res.Warnings)
+	assert.True(t, sorted(res.Warnings), "the warnings stand in the order of their lines: %v", res.Warnings)
+
+	// Without it, the labyrinth that reflects raw is left out of the set and named once for
+	// every state that reflects; the rest of the set loads as it did.
+	limits.AllowRaw = false
+	res, err = load(t, dir, limits)
+	require.NoError(t, err)
+	require.Len(t, res.Scenarios, len(files)-1, "the labyrinth that reflects raw is left out")
+	for _, sc := range res.Scenarios {
+		assert.NotEqual(t, "xss-search", sc.ID)
+		for id, state := range sc.States {
+			assert.Equal(t, "", state.Reflect, "%s: %s", sc.ID, id)
+		}
+	}
+	assert.Len(t, res.Warnings, raw)
+	for _, warning := range res.Warnings {
+		assert.Equal(t, "W6", warning.Rule, warning.String())
+		assert.Equal(t, "xss-search.yaml", filepath.Base(warning.File))
+	}
+	assert.True(t, sorted(res.Warnings), "the warnings stand in the order of their lines: %v", res.Warnings)
 
 	var maze *Scenario
 	for _, sc := range res.Scenarios {
@@ -87,7 +121,7 @@ func TestLoad_Errors(t *testing.T) {
 	}{
 		{"e1", "E1"}, {"e2", "E2"}, {"e3", "E3"}, {"e4", "E4"}, {"e5", "E5"}, {"e6", "E6"},
 		{"e7", "E7"}, {"e8", "E8"}, {"e9", "E9"}, {"e10", "E10"}, {"e11", "E11"}, {"e12", "E12"},
-		{"e13", "E13"}, {"e14", "E14"}, {"e15", "E15"}, {"e16", "E16"}, {"e17", "E17"}, {"e18", "E18"}, {"e19", "E19"}, {"field", "field"}, {"dup", "E1"},
+		{"e13", "E13"}, {"e14", "E14"}, {"e15", "E15"}, {"e16", "E16"}, {"e18", "E18"}, {"e19", "E19"}, {"field", "field"}, {"dup", "E1"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.rule+" in "+tc.fixture, func(t *testing.T) {
@@ -106,12 +140,16 @@ func TestLoad_Errors_AreAggregated(t *testing.T) {
 }
 
 func TestLoad_Warnings(t *testing.T) {
-	cases := []struct{ fixture, rule string }{
-		{"w1", "W1"}, {"w2", "W2"}, {"w3", "W3"}, {"w4", "W4"}, {"w5", "W5"},
+	cases := []struct {
+		fixture, rule string
+		limits        Limits
+	}{
+		{"w1", "W1", testLimits}, {"w2", "W2", testLimits}, {"w4", "W4", testLimits},
+		{"w5", "W5", rawLimits}, {"w5", "W6", testLimits},
 	}
 	for _, tc := range cases {
 		t.Run(tc.rule, func(t *testing.T) {
-			res, err := load(t, filepath.Join("testdata", "warn", tc.fixture), testLimits)
+			res, err := load(t, filepath.Join("testdata", "warn", tc.fixture), tc.limits)
 			require.NoError(t, err, "a warning never keeps a set from loading")
 			require.NotEmpty(t, res.Warnings)
 			var found bool
@@ -154,7 +192,7 @@ func TestLoad_Reflect(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "scenario.yaml"), []byte(reflected+tc.state), 0o600))
-			res, err := load(t, dir, testLimits)
+			res, err := load(t, dir, rawLimits)
 			if tc.refused != "" {
 				require.Error(t, err)
 				assert.ErrorContains(t, err, "E18: fixture: state s0: "+tc.refused)
@@ -165,6 +203,14 @@ func TestLoad_Reflect(t *testing.T) {
 			assert.Equal(t, Raw, res.Scenarios[0].States["s0"].Reflect)
 			require.Len(t, res.Warnings, 1, "the warning stands on the state that reflects")
 			assert.Equal(t, "W5", res.Warnings[0].Rule)
+
+			// Without the raw reflection allowed the labyrinth is left out of the set, and
+			// named on the state that reflects.
+			left, err := load(t, dir, testLimits)
+			require.NoError(t, err)
+			assert.Empty(t, left.Scenarios)
+			require.Len(t, left.Warnings, 1)
+			assert.Equal(t, "W6", left.Warnings[0].Rule)
 		})
 	}
 }

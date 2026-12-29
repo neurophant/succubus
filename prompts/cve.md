@@ -67,6 +67,8 @@ MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 
 {{holds-an-agent}}
 
+{{as-real}}
+
 {{before-you-answer}}
 
 ## The skeleton of the class

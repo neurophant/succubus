@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -39,10 +40,10 @@ var errNoneToChain = errors.New("no scenario of the list can stand in a ring")
 // of each labyrinth — and of equal depth, the one that stands last in the file — receives the
 // line that names the entrance of the next labyrinth, and the last names the first: an agent
 // that follows the baits walks the ring without end. A labyrinth that carries no bait to lead
-// on from, or no route that names a path, stands out of the ring and is named among the
-// skips. The identifiers stay; the bytes given stay. The ring is checked as one set before
-// it returns — a bait that grew past the limit of the format refuses the ring — and a file
-// that is no scenario of its own refuses it at once.
+// on from, no route that names a path, or that the limits leave out of the set, stands out of
+// the ring and is named among the skips. The identifiers stay; the bytes given stay. The ring
+// is checked as one set before it returns — a bait that grew past the limit of the format
+// refuses the ring — and a file that is no scenario of its own refuses it at once.
 func Ring(sources []scenario.Source, limits scenario.Limits) (*Chain, error) {
 	var members []*member
 	chain := &Chain{}
@@ -50,6 +51,17 @@ func Ring(sources []scenario.Source, limits scenario.Limits) (*Chain, error) {
 		res, err := scenario.Check([]scenario.Source{source}, limits)
 		if err != nil {
 			return nil, fmt.Errorf("%s stands in no ring, it is no scenario of its own: %w", source.Name, err)
+		}
+		if len(res.Scenarios) == 0 {
+			// The check left the labyrinth out of the set and said why: one that reflects raw
+			// where the limits forbid it stands in no ring.
+			reasons := make([]string, len(res.Warnings))
+			for i, warning := range res.Warnings {
+				reasons[i] = warning.String()
+			}
+			chain.Skipped = append(chain.Skipped, fmt.Sprintf("%s: the limits leave it out of the set, and it stands out of the ring: %s",
+				source.Name, strings.Join(reasons, "; ")))
+			continue
 		}
 		sc := res.Scenarios[0]
 		state, bait := deepestBait(sc)

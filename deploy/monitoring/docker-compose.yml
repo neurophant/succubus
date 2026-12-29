@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+
+# The tarpit watched from a box: Prometheus reads the exposition of the management, Alertmanager
+# holds the alarms, Grafana shows the numbers. The three run on the network of the host, for the
+# listener of the management sits on the loopback of the host and no container reaches it from a
+# network of its own — so each listens on the loopback alone, and the three ports must be free
+# on the host: 9090 for Prometheus, 9093 for Alertmanager, 3000 for Grafana. The tarpit stands
+# where it stands — the binary with its unit, the container of compose, a pod with a forwarded
+# port: when its listener of the management is not at 127.0.0.1:9091, name the address in
+# prometheus.yml. The data of the three lives in named volumes; the configurations are mounted
+# read-only. Start and stop:
+#
+#     docker compose -f deploy/monitoring/docker-compose.yml up -d
+#     docker compose -f deploy/monitoring/docker-compose.yml down
+#
+# Grafana answers on http://127.0.0.1:3000, the admin as grafana/grafana.ini names — change the
+# password there before the first start. The dashboard of the tarpit comes provisioned, with its
+# data source. Where an alarm goes is yours to name: alertmanager.yml routes every alarm to a
+# receiver of the webhook whose address stands empty in a comment — without one the alarms stand
+# in http://127.0.0.1:9093/api/v2/alerts.
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    network_mode: host
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.listen-address=127.0.0.1:9090
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    network_mode: host
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.listen-address=127.0.0.1:9093
+      - --cluster.listen-address=127.0.0.1:9094
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    network_mode: host
+    volumes:
+      - ./grafana/grafana.ini:/etc/grafana/grafana.ini:ro
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  alertmanager-data:
+  grafana-data:

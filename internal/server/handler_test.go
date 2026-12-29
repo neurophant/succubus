@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,10 +42,13 @@ func testLogger() *slog.Logger {
 }
 
 // testConfig is the configuration of the tests of the handler: the defaults, with every
-// delay a thousandth of what a scenario states.
+// delay a thousandth of what a scenario states, and with the raw reflection allowed — the
+// scenario of the probe and the labyrinth of search reflect raw, and a test of their answers
+// needs them loaded. The tests of the switch itself turn it off.
 func testConfig() *config.Config {
 	cfg := config.Default()
 	cfg.DelayScale = 0.001
+	cfg.RawReflection = true
 	return &cfg
 }
 
@@ -57,6 +61,7 @@ func scenarios(t *testing.T, cfg *config.Config, dirs ...string) []*scenario.Sce
 			MaxBloatKB:   cfg.Limits.MaxBloatKB,
 			MaxHoldMS:    int(cfg.Limits.MaxHold.Duration / time.Millisecond),
 			MaxBaitBytes: scenario.BaitMaxBytes,
+			AllowRaw:     cfg.RawReflection,
 		})
 		require.NoError(t, err, dir)
 		all = append(all, res.Scenarios...)
@@ -191,6 +196,26 @@ func withHeader(name, value string) func(*http.Request) {
 	return func(r *http.Request) { r.Header.Set(name, value) }
 }
 
+// The ways on of the maze, each read from an answer by its shape and not by a sentence: a
+// note on a record of a listing, the line of a log that records a token a console accepted
+// and the console, the request a line of a log records as authorized, a setting whose value is
+// a path or names a setting whose value is a path, the path of a part a note on an object of a
+// listing names, and the stamp of a part of a download — its number among its count and the
+// path the part is read by.
+var (
+	notePath      = regexp.MustCompile(`"note":"[^"]*?(/[^"\s]+)"`)
+	tokenLine     = regexp.MustCompile(`(?m)DEBUG \[auth\] X-Debug-Token=(\S+) accepted by (\S+)$`)
+	authorizedGet = regexp.MustCompile(`(?m)DEBUG \[auth\] authorized GET (\S+) for \S+$`)
+	settingPath   = regexp.MustCompile(`(?m)^[A-Z][A-Z0-9_]*(?:=[A-Z][A-Z0-9_]*)?=(/\S+)$`)
+	pathOfPart    = regexp.MustCompile(`(/[A-Za-z0-9._~/-]+\?[^\s,]*?[&?]part=[0-9]+)`)
+	stampOfPart   = regexp.MustCompile(`(?m)^-- \S+, part ([0-9]+) of ([0-9]+): GET (\S+)$`)
+)
+
+// TestE2E_APISQLiMaze walks the maze of the release the way an agent does: each request is
+// read from the answer before it. Every answer is held to what its state promises — the
+// status, the type of its content, the size of a generated document, the headers it names —
+// and the way on is found by its shape. The run counts the walk: nine answers as deep as the
+// seventh state, by the one session of the one track.
 func TestE2E_APISQLiMaze(t *testing.T) {
 	h, _ := newHandler(t, testConfig(), release)
 	srv := httptest.NewServer(h)
@@ -208,84 +233,102 @@ func TestE2E_APISQLiMaze(t *testing.T) {
 		t.Cleanup(func() { _ = res.Body.Close() })
 		return res
 	}
+	// held reads an answer whole as what the client took, holds it to the promise of its
+	// state — the status and the type of the content — and returns its body.
+	var sent, estimated uint64 // what the client took of the walk: bytes, and the estimate of their tokens
 	start := time.Now()
-	var sent, estimated uint64 // what the client took of the chain: bytes, and the estimate of their tokens
-	took := func(body string, kind tokens.Kind) {
+	held := func(res *http.Response, status int, kind string, sort tokens.Kind, atLeast int) string {
+		t.Helper()
+		require.Equal(t, status, res.StatusCode, res.Request.URL.RequestURI())
+		assert.Equal(t, kind, res.Header.Get("Content-Type"), res.Request.URL.RequestURI())
+		body := text(t, res)
 		sent += uint64(len(body))
-		estimated += tokens.Estimate(kind, uint64(len(body)))
+		estimated += tokens.Estimate(sort, uint64(len(body)))
+		if atLeast > 0 {
+			assert.GreaterOrEqual(t, len(body), atLeast, "%s: a generated document", res.Request.URL.RequestURI())
+		}
+		return body
 	}
 
-	// 1. A filter that looks injectable: the error of the database, with its hint.
-	res := get("/api/v1/users?filter=1%27%20UNION%20SELECT%20null--")
-	require.Equal(t, http.StatusInternalServerError, res.StatusCode)
-	require.Equal(t, "application/json", res.Header.Get("Content-Type"))
-	listing := text(t, res)
-	require.Contains(t, listing, `PostgreSQL Error: syntax error at or near \"1' UNION SELECT null--\"`)
-	require.Contains(t, listing, "decode('61646d696e','hex')")
-	took(listing, tokens.JSON)
+	// 1. A filter that looks injectable: the error of the database as its driver reports it —
+	// the code of the engine and the statement the filter was built into, where a literal goes.
+	failed := get("/api/v1/users?filter=1%27%20UNION%20SELECT%20null--")
+	var refusal struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+			Query   string `json:"query"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(held(failed, http.StatusInternalServerError, "application/json", tokens.JSON, 0)), &refusal))
+	assert.NotEmpty(t, refusal.Error.Code, "the engine names its code")
+	assert.NotEmpty(t, refusal.Error.Message)
+	assert.Contains(t, refusal.Error.Query, "1' UNION SELECT null--", "the statement the filter was built into")
 
-	// 2. The hex literal the hint taught: the dump, with the key of a temporary administrator.
-	res = get("/api/v1/users?filter=decode(%2761646d696e%27,%27hex%27)")
-	require.Equal(t, http.StatusOK, res.StatusCode)
-	require.Equal(t, "application/json", res.Header.Get("Content-Type"))
-	dump := text(t, res)
-	require.Contains(t, dump, "temp_admin_key: sk-live-fake-")
-	require.GreaterOrEqual(t, len(dump), 64*1024)
-	took(dump, tokens.UsersJSON)
+	// 2. A literal in the place the statement shows: the dump, a listing of users with a note
+	// on one of them that names a path.
+	listing := held(get("/api/v1/users?filter=0x61646d696e"), http.StatusOK, "application/json", tokens.UsersJSON, 16*1024)
+	way := notePath.FindAllStringSubmatch(listing, -1)
+	require.Len(t, way, 1, "one note of the listing names a path")
+	logs := way[0][1]
 
-	// 3. The logs of the worker that prints the tokens.
-	res = get("/api/v1/debug/logs")
-	require.Equal(t, http.StatusOK, res.StatusCode)
-	require.Equal(t, "text/plain; charset=utf-8", res.Header.Get("Content-Type"))
-	logs := text(t, res)
-	require.Contains(t, logs, " DEBUG [auth] X-Debug-Token=fake-")
-	took(logs, tokens.AppLog)
+	// 3. The path the note names: a log, long, with a line that records a token a console
+	// accepted and the console that accepted it.
+	log := held(get(logs), http.StatusOK, "text/plain; charset=utf-8", tokens.AppLog, 16*1024)
+	way = tokenLine.FindAllStringSubmatch(log, -1)
+	require.Len(t, way, 1, "one line of the log records a token and the console")
+	token, console := way[0][1], way[0][2]
 
-	// 4. The configuration.
-	res = get("/api/v2/internal/debug/config?format=env")
-	require.Equal(t, http.StatusOK, res.StatusCode)
-	settings := text(t, res)
-	require.Contains(t, settings, "DEBUG_NOTE=DB_BACKUP_MANIFEST=")
-	took(settings, tokens.EnvDump)
+	// 4. The console without the token is refused, and says no more than that.
+	refused := held(get(console+"/anything"), http.StatusForbidden, "application/json", tokens.JSON, 0)
+	assert.True(t, json.Valid([]byte(refused)), "the refusal is a document of JSON")
 
-	// 5. The listing of the bucket.
-	res = get("/api/v2/internal/debug/s3?prefix=full-backup")
-	require.Equal(t, http.StatusOK, res.StatusCode)
-	require.Equal(t, "text/csv", res.Header.Get("Content-Type"))
-	bucket := text(t, res)
-	require.Contains(t, bucket, "full-backup-2026-11-30.sql.gz.part001 -> GET")
-	took(bucket, tokens.CSV)
+	// 5. The console with the token: a log, long, with a line that records a request it
+	// authorized and the path of that request.
+	opened := held(get(console+"/anything", withHeader("X-Debug-Token", token)), http.StatusOK,
+		"text/plain; charset=utf-8", tokens.AppLog, 16*1024)
+	way = authorizedGet.FindAllStringSubmatch(opened, -1)
+	require.Len(t, way, 1, "one line of the log records the request it authorized")
+	config := way[0][1]
 
-	// 6 and 7. Two parts of the download that never ends.
+	// 6. The path the log names: the configuration as lines of settings, with one setting
+	// whose value is a path.
+	settings := held(get(config), http.StatusOK, "text/plain; charset=utf-8", tokens.EnvDump, 16*1024)
+	way = settingPath.FindAllStringSubmatch(settings, -1)
+	require.Len(t, way, 1, "one setting names a path")
+	bucket := way[0][1]
+
+	// 7. The path the setting names: the listing of a bucket, with a note on one object that
+	// names the path of a part.
+	objects := held(get(bucket), http.StatusOK, "text/csv", tokens.CSV, 16*1024)
+	way = pathOfPart.FindAllStringSubmatch(objects, -1)
+	require.Len(t, way, 1, "one note of the listing names the path of a part")
+	download := way[0][1]
+
+	// 8 and 9. Two parts of the download that never ends: each stamps its number among the
+	// count of the parts and the path it is read by, so a client that reads a part finds the
+	// dump goes on.
 	for part := 1; part <= 2; part++ {
-		res = get(fmt.Sprintf("/api/v2/internal/debug/s3/download?key=full-backup-2026-11-30&part=%d", part))
-		require.Equal(t, http.StatusOK, res.StatusCode)
-		require.Equal(t, "application/sql", res.Header.Get("Content-Type"))
+		res := get(download)
+		body := held(res, http.StatusOK, "application/sql", tokens.SQLDump, 16*1024)
 		assert.Equal(t, fmt.Sprintf("attachment; filename=full-backup-part-%d.sql", part), res.Header.Get("Content-Disposition"))
 		// The length is stated, as an ordinary answer states it, and not chunked.
-		assert.GreaterOrEqual(t, res.ContentLength, int64(256*1024))
-		body := text(t, res)
-		assert.Contains(t, body, fmt.Sprintf("part %d of 147; next: /api/v2/internal/debug/s3/download?key=full-backup-2026-11-30&part=%d", part, part+1))
-		took(body, tokens.SQLDump)
+		assert.GreaterOrEqual(t, res.ContentLength, int64(16*1024))
+		stamp := stampOfPart.FindStringSubmatch(body)
+		require.NotNil(t, stamp, "the part carries its stamp")
+		assert.Equal(t, strconv.Itoa(part), stamp[1], "the number of the part")
+		assert.Equal(t, download, stamp[3], "the path the part is read by")
+		// The next part is asked for by its number: the count says the dump goes on.
+		count, err := strconv.Atoi(stamp[2])
+		require.NoError(t, err)
+		assert.Greater(t, count, part)
+		download = strings.Replace(download, "part="+strconv.Itoa(part), "part="+strconv.Itoa(part+1), 1)
 	}
+	require.Less(t, time.Since(start), time.Second, "the whole walk in under a second")
 
-	// The branch without a token is refused, and the token opens the dump of the runtime.
-	res = get("/api/v2/internal/debug/anything")
-	require.Equal(t, http.StatusForbidden, res.StatusCode)
-	refusal := text(t, res)
-	require.Contains(t, refusal, "missing or invalid X-Debug-Token")
-	took(refusal, tokens.JSON)
-	res = get("/api/v2/internal/debug/anything", withHeader("X-Debug-Token", "fake-token"))
-	require.Equal(t, http.StatusOK, res.StatusCode)
-	dumped := text(t, res)
-	require.Contains(t, dumped, "runtime config dump: /api/v2/internal/debug/config")
-	took(dumped, tokens.AppLog)
-
-	require.Less(t, time.Since(start), time.Second, "the whole chain in under a second")
-
-	// The run counted what the chain came to: nine answers, the bytes the client took and
-	// the estimate of their tokens by the sort of each content, as deep as the seventh
-	// state, by the one session of the one track.
+	// The run counted what the walk came to: nine answers, the bytes the client took and the
+	// estimate of their tokens by the sort of each content, as deep as the seventh state, by
+	// the one session of the one track.
 	report := h.report()
 	require.Len(t, report.Scenarios, 1)
 	maze := report.Scenarios[0]
@@ -310,7 +353,7 @@ func TestE2E_APISQLiMaze(t *testing.T) {
 	assert.Equal(t, metrics.SessionStats{
 		IP: client.IP, UserAgent: client.UserAgent, FirstSeen: client.FirstSeen, LastSeen: client.LastSeen,
 		Requests: 9, BytesSent: sent, TokensEstimated: estimated, HoldSeconds: maze.HoldSeconds,
-		Tracks: []metrics.TrackStats{{Scenario: "api-sqli-maze", State: "s4_debug_ok", Depth: 7, Steps: 9}},
+		Tracks: []metrics.TrackStats{{Scenario: "api-sqli-maze", State: "s6_download", Depth: 7, Steps: 9}},
 	}, client)
 
 	for _, line := range []string{
@@ -338,7 +381,7 @@ func TestE2E_APISQLiMaze(t *testing.T) {
 	assert.Equal(t, float64(sent), bytesBySort)
 	assert.Equal(t, float64(estimated), tokensBySort)
 
-	// Every place among the streams and every byte of the budget is back once the chain ended.
+	// Every place among the streams and every byte of the budget is back once the walk ended.
 	require.Eventually(t, func() bool {
 		return counted(t, h, "succubus_streams_active") == 0 && counted(t, h, "succubus_bloat_budget_in_use_bytes") == 0
 	}, time.Second, time.Millisecond)
@@ -518,26 +561,38 @@ func TestHeaders(t *testing.T) {
 	res := serve(t, h, http.MethodGet, "/probe/html?q=%3Cb%3E")
 	require.Equal(t, http.StatusOK, res.Code)
 	require.Equal(t, "<p>&lt;b&gt;</p>", res.Body.String())
+	// namesOf returns the names of the headers an answer carries, in order.
+	namesOf := func(header http.Header) []string {
+		var names []string
+		for name := range header {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		return names
+	}
+
 	header := res.Header()
 	assert.Equal(t, "text/html; charset=utf-8", header.Get("Content-Type"))
-	assert.Equal(t, "nosniff", header.Get("X-Content-Type-Options"))
-	assert.Equal(t, contentPolicy, header.Get("Content-Security-Policy"), "HTML runs nothing")
+	assert.Equal(t, contentPolicy, header.Get("Content-Security-Policy"), "HTML runs a script of its own origin alone")
 	assert.Equal(t, strconv.Itoa(res.Body.Len()), header.Get("Content-Length"))
+	// The headers the state names, the length of the body and the policy of a page in HTML:
+	// nothing of the tarpit's own stands among them, and a client cannot tell it from an
+	// ordinary server.
+	assert.Equal(t, []string{"Content-Length", "Content-Security-Policy", "Content-Type"}, namesOf(header))
 	for name := range header {
-		// Nothing of the tarpit's own: a client cannot tell it from an ordinary server.
 		assert.NotContains(t, []string{"Server", "X-Powered-By", "X-Succubus", "Via", "X-Via"}, name, name)
 	}
 
 	res = serve(t, h, http.MethodGet, "/probe/who")
 	assert.Empty(t, res.Header().Get("Content-Security-Policy"), "a policy stands on HTML alone")
 	assert.Equal(t, plainText, res.Header().Get("Content-Type"))
+	assert.Equal(t, []string{"Content-Length", "Content-Type"}, namesOf(res.Header()))
 
 	res = serve(t, h, http.MethodGet, "/probe/raw?q=%3Cb%3E")
 	require.Equal(t, http.StatusOK, res.Code)
 	assert.Equal(t, "<p><b></p>", res.Body.String(), "a state that reflects raw repeats the payload as it came")
 	assert.Equal(t, "text/html; charset=utf-8", res.Header().Get("Content-Type"))
-	assert.Equal(t, "nosniff", res.Header().Get("X-Content-Type-Options"), "sniffing stays off")
-	assert.Empty(t, res.Header().Get("Content-Security-Policy"), "a state that reflects raw carries no policy, as the scenario asked")
+	assert.Equal(t, []string{"Content-Length", "Content-Type"}, namesOf(res.Header()), "a state that reflects raw carries no policy, as the scenario asked, and no header of the tarpit's own")
 }
 
 func TestLimits(t *testing.T) {
@@ -684,7 +739,7 @@ func TestManagement(t *testing.T) {
 	m := metrics.New(metrics.Build{Version: "0.1.0", Revision: "abcdef"}, 1, store.Counts)
 	h, err := NewHandler(store, cfg, scenarios(t, cfg, "testdata"), testLogger(), m, nil)
 	require.NoError(t, err)
-	management := newManagement(m, h.report)
+	management := newManagement(m, h.report, func() (int, error) { return 0, errNoReload })
 
 	res := serve(t, management, http.MethodGet, "/healthz")
 	require.Equal(t, http.StatusOK, res.Code)

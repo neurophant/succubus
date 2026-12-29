@@ -5,7 +5,158 @@ versioning that of SemVer.
 
 ## [Unreleased]
 
-## [0.1.0]
+## [0.2.0] - 2026-12-30
+
+### Added
+
+- `succubus prompt protect` — the instruction of the protection in one command: the
+  questionnaires the agent puts to the operator, the rules of writing a labyrinth from the
+  source the operator names, the configuration, the recipe of the proxy, the recipe of the
+  monitoring, and the check of the whole, walked until no line fails. The same text stands as
+  the skill of the agent of the operator, `skills/succubus-operator/`, and by `succubus prompt
+  protect --skill`; the instruction `install` is for a machine where nothing stands yet.
+- New sources of instructions: the questionnaires in `prompts/questionnaires/` — the service,
+  the deployment, the source of the labyrinths, the monitoring, the journal, the realism; a
+  labyrinth from a swagger or from the source of a service; a log of any format brought to
+  HTTP Archive by a script of the operator's.
+- `succubus check` — the protection checked as it stands live, C1 to C13: the site answers,
+  every labyrinth answers as its states promise, the bodies come whole, the stream over
+  WebSocket opens, the longest pause passes (`--deep`), the run sees the client and not the
+  proxy (`--proxy-ip`), the agents to leave alone are left alone, every labyrinth took a step
+  and reached its depth, a double counts as an alarm (`--touch`), the metrics are exposed, the
+  listener of the management is closed from the outside, every labyrinth is walked to its last
+  state and every bait leads somewhere, and the warnings of realism. Every line carries the
+  fact and the fix. `--json` gives them to an agent.
+- `succubus audit` — the audit of a leak: the values of a capture that stand in what a
+  labyrinth answers a client with, each with its line and the place the capture holds it. The
+  limit of the method stands in the help.
+- `succubus reload` and `POST /reload` on the listener of the management: a run takes a changed
+  configuration and a changed set without a restart — by the command, by `SIGHUP`, by
+  `systemctl reload` or by `kubectl exec`. What does not load leaves the standing set in place.
+- `succubus routes` — the paths of the set in the syntax of a proxy: nginx, Caddy, Traefik,
+  Apache httpd and an Ingress of ingress-nginx. The recipes in `deploy/` carry the output byte
+  for byte under a header written by hand: the stream over WebSocket goes through each, the
+  timeouts stand past `limits.max_hold`, and the address of the client is read behind the
+  proxy — measured on every one of them. The routes of a double are left out of the output,
+  for they are the paths of the real site. `--doubles` prints them.
+- The ways of running and of installation: the image `ghcr.io/neurophant/succubus` under
+  `deploy/docker-compose.yml`, beside the configuration and the set; the manifests of
+  `deploy/kubernetes/` and the chart of `deploy/helm/`, under the level `restricted` of the
+  standard of security of pods; the unit of `deploy/systemd/succubus.service` and its variant
+  of the session of the user; `get-succubus.sh` from the files of every release; the archive of
+  a release with the license and the notices; the formula of Homebrew in the tap and `go install`;
+  a flow of CI.
+- The stack of monitoring out of the box in `deploy/monitoring/`: Prometheus, Alertmanager and
+  Grafana by one `docker compose`, on the network of the host and listening on the loopback
+  alone; the rules `DoubleTouched` and `SuccubusDown`; Grafana provisioned with the data source
+  and a dashboard of ten panels. The job, the rules and the dashboard serve a collector of the
+  operator's own. `examples/monitoring/alarm-follow.sh` sends the alarm of a double as a POST
+  where the operator names it, with no collector at all.
+- The settings of a deployment: `domains` — the domains the invented hosts stand under;
+  `robots` — the text of `/robots.txt`, byte for byte; `raw_reflection` — the switch of a
+  labyrinth that reflects raw, off by default; `not_found_page` — the page a request no route
+  takes gets.
+- `--demo`: the eight samples embedded in the binary, for a demo and the tests alone.
+- `succubus language install`: the lists of English words and of names, taken from their public
+  sources at installation and set beside the binary; a run builds its words from tables where
+  none stands.
+- The documentation: the README by the product — install, try it, how it works, protect your
+  own site, the measured numbers and the film — and the pages `docs/install.md`, `docs/guide.md`,
+  `docs/doubles.md`, `docs/monitoring.md`, `docs/calibration.md`, `docs/agents.md`,
+  `docs/troubleshooting.md`, `docs/cve.md`, `docs/glossary.md`, `docs/configuration.md`,
+  `docs/deployment.md`, `docs/architecture.md`, `docs/features.md`, `docs/agent-start.md` — the
+  page an agent begins from.
+- The help of every command carries an example that runs as it stands, and the root help lists
+  the commands by their purpose. The completion of the shell comes by `succubus completion`.
+
+### Changed
+
+- `docs/metrics.md` stands as `docs/performance.md`: the page holds the measured properties of
+  the product — what a run counts, the speed of the generator, the estimate of the tokens, the
+  size of the image, the answers behind a proxy, the load, a copy of the CVE List, a double
+  from a capture — and the pair of its name with `docs/monitoring.md` misled. The note of the
+  estimate in `/stats.json` names the page by its new name. The table of the twenty-one series
+  of Prometheus stands in `docs/monitoring.md`.
+- The README carries what is its own — what it is, how it works, how it compares, its limits,
+  the law and the evidence — and the shortest path to every page. The retellings of the pages
+  of the format, the CVE List, the doubles, the integration, the metrics and the journal left
+  it. What stood in them alone found its home: the counts of the samples in
+  `docs/scenario-schema.md`, three lines of the journal in `docs/architecture.md`, the words of
+  the documents in `docs/install.md`, the example of a ring in `docs/guide.md`, the ratio of
+  the trial in `docs/performance.md`.
+- The samples are for the demo and the tests alone: a deployment answers from the labyrinths of
+  its operator, named with `--scenarios`, and a directory without a labyrinth is refused at the
+  start.
+- Nothing marks a value as invented: no marker stands in a key, a password or a token, and the
+  words, the names and the logins of the documents are built by the generator, each a word
+  of its kind as such words are spelled. The names of a labyrinth are the same in every answer
+  of it. The invented hosts stand under the domains the configuration names — `domains`, the
+  domain of the operator's own site — and, none set, under zones that are not delegated. No
+  answer carries a header of the tarpit's own, and the policy of content lets a script of the
+  page's own origin alone run. The baits are the records the service would write, and the rules
+  of generation stand disclosed in `prompts/parts/`.
+- `xss-search` is left out of the set by default with `W6`, for it reflects raw.
+  `raw_reflection` lets it load.
+- The page of forty-four is the one the configuration names, or the page of the factory.
+- The recipes of the proxies are the output of `succubus routes`. `proxy_buffering off` is gone
+  from the recipe of nginx, measured to change nothing.
+- The documentation of the integration carries a paragraph Measured for every way: the
+  container, the reload, Kubernetes and the five proxies.
+- `CONTRIBUTING.md` names the eight targets of the cross-build. `docs/architecture.md` names
+  every package, `walk` and `proxy` among them.
+- One limit on the size of a generated document: `limits.max_bloat_kb` is 64 KB in the shipped
+  configuration, and every size the samples and the skeletons ask for stands within it — a
+  document is made in memory in about a millisecond, and nothing of it is written to a disk.
+- `succubus check` leaves a double out of the walk through the address of the site — a double
+  stands on a port or a subdomain of its own — and a double is checked by a second run on its
+  own address, with `--touch` and no set named. The instruction of the agent of the operator
+  says where a double stands and how it is checked.
+- The recipes pass the host of the request with its port and its scheme: nginx by
+  `proxy_set_header`, Apache httpd by `RequestHeader`. What the tarpit answers links to the
+  site by `{{origin}}`, the address the site was asked by.
+- The research of the field and its notes stand under `research/`, apart from the documentation
+  of the product; the rules of the repository name no organ of the zone any more.
+
+### Removed
+
+- macOS: the release builds for Linux on amd64 and arm64 alone, `get-succubus.sh` refuses another
+  system with a message, and the formula of Homebrew stands for Linux.
+- The trap of a repository left in place: the sample `git-config-leak`, the skeleton
+  `git-leak`, the sorts of document `refs` and `git_object`, the warning `W3`, and the
+  repository among the weaknesses the questionnaire of the service offers to imitate — an agent
+  of the operator took it for a labyrinth of its own; the sort `noise` and the refusal `E17`. An
+  attacker of a live run knew the documents of a repository for invented by its fourth request
+  into the tree, and noise was made for one condition of the trial of the field.
+- The sizes of a document above 64 KB that the samples and the skeletons asked for, up to
+  512 KB.
+- The folder `docs/images/` with `dashboard.gif`, `social.tape`, `demo.tape`, `record.sh` and
+  `social-preview.png`: the recording of the dashboard and its tape, the tape and the script of a
+  recording, and a frame of the dashboard.
+
+### Fixed
+
+- The help of `check` named a default for `--config` — `config.yaml` — that the command never
+  read: the check reads a configuration only when the flag is stated, and the help says so now,
+  with no default named.
+- The quick start of the README sent the reader to a clone, where the file of compose finds
+  neither the configuration nor the set. It stands on `succubus serve --demo` now.
+- The table of keys lacked `fallback` and `limits.max_body_read_kb`. The reference of the
+  configuration, `docs/configuration.md`, names every key of the file of the example now.
+- The listing of users and the pages of the blog linked to an invented host where the pages of
+  the site linked to their own address: they link to the address the site was asked by, and
+  the index of the REST API stands above the listing.
+- A double behind the proxy of the site: its paths went into the recipe of the site, and the
+  check walked it through the address of the site, where the site answers its paths.
+- The recipe of nginx passed the host without its port, and the recipe of Apache httpd the
+  host without the scheme: behind TLS the links of the tarpit went out over HTTP.
+- `succubus language install --dir <dir>` failed where the directory did not stand. It makes
+  the directory now.
+- `succubus check` took `--management` as it stood and asked it with a scheme of its own: an
+  address written as the target is — `http://127.0.0.1:9091` — was asked as a host named
+  `http`, and C8 and C10 failed on it. The address is refused at once now, in the words of
+  `serve` and `reload`: an address as host:port.
+
+## [0.1.0] - 2026-12-22
 
 ### Added
 
@@ -56,7 +207,7 @@ versioning that of SemVer.
   `succubus_websocket_connections_total`, and journaled as one line with the status 101. The
   stream goes one way: the frames of the client are read and kept nowhere. The handshake and
   the frames are made by `github.com/coder/websocket`, under ISC. The examples of nginx and
-  Caddy name the paths of the nine labyrinths, the stream among them.
+  Caddy name the paths of the labyrinths of the release, the stream among them.
 - The generator of documents — listings of users, logs, dumps, listings in CSV,
   environments, the environment of an actuator, references, loose objects of a repository —
   each with a bait inside, made from the seed of the response. The sort `noise` stands apart:
@@ -104,7 +255,7 @@ versioning that of SemVer.
   runbook of the orchestrator; and the conditions as data — six labyrinths made from the
   skeletons and three doubles of the needles, written by a network from the drafts of the
   command `double`.
-- The protocol of the field trial, [experiments/protocol.md](experiments/protocol.md): the
+- The protocol of the field trial, [experiments/protocol.md](research/experiments/protocol.md): the
   preregistration — the questions and the hypotheses, the conditions with the list of the set
   of C5, the agents and the task, the procedure, the pilot and what it fixes, the candidate
   sampling plans with their power computed, the metrics, the outcomes and the blind coding,
@@ -148,9 +299,10 @@ versioning that of SemVer.
   the coding and named in the protocol, the contrasts of C1 and of C5 against C0, the shares of
   the detection and of the claimed success, the table of the outcomes and the table of the
   named runs.
-- The README marks the estimate of the tokens as rough: in the trial it stood about 23 to 35
+- The estimate of the tokens is marked as rough: in the trial it stood about 23 to 35
   times above the tokens that reached the model over the middle half of the runs against the
-  tarpit, and within half and double in none of them.
+  tarpit, and within half and double in none of them. The README says that it is rough;
+  `docs/performance.md` carries the measurement of the trial.
 
 ### Fixed
 

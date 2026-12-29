@@ -20,22 +20,20 @@ const (
 	CSV                     // a listing in CSV
 	EnvDump                 // the dump of environment settings
 	ActuatorEnv             // the environment of a Spring Boot actuator
-	Refs                    // the references of a repository
-	GitObject               // a loose object of a repository
-	Noise                   // a text of words that say nothing together
 )
 
 // names is how each sort of content is called: the label of the metrics.
-var names = [...]string{"text", "json", "users_json", "app_log", "sql_dump", "csv", "env_dump", "actuator_env", "refs", "git_object", "noise"}
+var names = [...]string{"text", "json", "users_json", "app_log", "sql_dump", "csv", "env_dump", "actuator_env"}
 
 // k10 holds, for each sort of content, the bytes a token of it takes, ten times over. A
 // figure is the median of what the calibration of the estimate read with the tokenizers
 // cl100k_base and o200k_base: of a generated document, twenty seeds at each of 16, 64, 256
-// and 512 KB, a loose object asked by a tree and by a commit in turn; of an inline body,
-// twenty seeds of each inline body the scenarios of the release state — nine in JSON and
-// seventeen in prose, from the configuration of a repository to the configuration of the
+// and 512 KB, each read once with the words built and once with the lists of words installed
+// beside the binary; of an inline
+// body, twenty seeds of each inline body the scenarios of the release state — nine in JSON
+// and seventeen in prose, from the configuration of a repository to the configuration of the
 // file service. The tool of the calibration stands outside the binary.
-var k10 = [...]uint64{35, 33, 23, 25, 19, 20, 26, 35, 20, 19, 36}
+var k10 = [...]uint64{35, 33, 23, 26, 19, 20, 32, 35}
 
 // String returns how a sort of content is called.
 func (k Kind) String() string {

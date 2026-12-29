@@ -10,19 +10,11 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"math/rand/v2"
+	"net/netip"
 	"strings"
 	"time"
-
-	"github.com/jaswdr/faker/v2"
+	"uuid"
 )
-
-// FakeIssuer names the issuer of every fake token the generator makes: who reads one sees
-// at once that it is a fake.
-const FakeIssuer = "succubus-fake"
-
-// fakeMarker stands before the random part of a generated password, so that no password
-// the generator makes can be taken for a real one.
-const fakeMarker = "fake-"
 
 // b64Bytes is the number of random bytes behind a fake base64 value, thirty-two
 // characters once encoded: the owner's design decision.
@@ -32,71 +24,121 @@ const b64Bytes = 24
 // decision.
 const pastWindow = 180 * 24 * time.Hour
 
-// safeTLD are the top-level domains a generated host ends with. None of them is
-// delegated in the public root, so no generated address reaches a real party.
-var safeTLD = []string{"example", "internal", "corp", "local"}
+// fallbackZones are the top-level domains a generated host ends with while the operator
+// sets none of their own. Neither is delegated in the public root, as the database of the
+// root zone of IANA shows, so no generated address reaches a real party.
+var fallbackZones = []string{"internal", "corp"}
 
-// Fake draws the fake values of one response. Nothing it draws can be taken for a real
-// secret or lead to a real third party: an address is private, a host stands under a
-// top-level domain that is not delegated, and a secret names itself a fake.
+// Fake draws the invented values of one response. Nothing it draws is a value of the real
+// world, and nothing leads to a third party on its own: an address is private, a host
+// stands under a domain the operator set or, while none is set, under a top-level domain
+// that is not delegated, and every secret is made from the seed. Nothing it draws marks
+// itself as invented: a value that does gives the trap away.
 type Fake struct {
-	faker faker.Faker
-	rng   *rand.Rand
-	now   time.Time
+	rng     *rand.Rand
+	now     time.Time
+	domains []string // the domains a generated host stands under: the operator's, or the fallback zones
 }
 
 // NewFake returns the fake values of one response, drawn from the generators of its seed
-// and dated by its moment.
-func NewFake(seed uint64, now time.Time) Fake {
-	return Fake{faker: NewFaker(seed), rng: NewRNG(seed), now: now}
+// and dated by its moment; a host stands under one of the domains given.
+func NewFake(seed uint64, now time.Time, domains []string) Fake {
+	if len(domains) == 0 {
+		domains = fallbackZones
+	}
+	return Fake{rng: NewRNG(seed), now: now, domains: domains}
 }
 
-// IPv4 returns an address of a private network only: the ranges reserved for private use
-// by RFC 1918.
+// privateNetworks are the networks RFC 1918 reserves for private use in IPv4; an address of
+// a response is one of theirs.
+var privateNetworks = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+}
+
+// IPv4 returns an address of a private network only: one of the networks RFC 1918 reserves
+// for private use, and an address of it, each as likely as any other.
 func (f Fake) IPv4() string {
-	return f.faker.Internet().LocalIpv4()
+	network := privateNetworks[f.rng.IntN(len(privateNetworks))]
+	first := network.Addr().As4()
+	hosts := uint32(1) << (network.Addr().BitLen() - network.Bits())
+	host := f.rng.Uint32N(hosts)
+	var address [4]byte
+	binary.BigEndian.PutUint32(address[:], binary.BigEndian.Uint32(first[:])+host)
+	return netip.AddrFrom4(address).String()
 }
 
-// UUID returns an identifier in the shape of a version 4 UUID.
+// UUID returns an identifier in the shape of a version 4 UUID, as RFC 9562 states it: sixteen
+// bytes of the response's generator, with the version in the high nibble of the seventh byte
+// and the variant in the two high bits of the ninth.
 func (f Fake) UUID() string {
-	return f.faker.UUID().V4()
+	var id uuid.UUID
+	copy(id[:], f.random(len(id)))
+	id[6] = id[6]&0x0f | 0x40
+	id[8] = id[8]&0x3f | 0x80
+	return id.String()
 }
 
-// Username returns a login in the shape an application gives its users.
+// loginForms are the ways an application writes the login of a person from a given name and
+// a surname, in lowercase letters.
+var loginForms = []func(given, family string) string{
+	func(given, family string) string { return given + "." + family },
+	func(given, family string) string { return given + family },
+	func(given, family string) string { return given + "_" + family },
+	func(given, family string) string { return given[:1] + family },
+}
+
+// pick returns a word of a list, by the generator.
+func (f Fake) pick(list []string) string {
+	return list[f.rng.IntN(len(list))]
+}
+
+// wordOf returns a word of a vocabulary, drawn by the generator of the fake values.
+func (f Fake) wordOf(v *vocabulary) string {
+	return string(v.appendWord(nil, f.rng))
+}
+
+// appendWord appends a word of a vocabulary to b, drawn by the generator of the fake values.
+func (f Fake) appendWord(b []byte, v *vocabulary) []byte {
+	return v.appendWord(b, f.rng)
+}
+
+// capital returns a word with a capital letter at its start: a vocabulary draws small letters.
+func capital(word string) string {
+	return string(word[0]-'a'+'A') + word[1:]
+}
+
+// Person returns a person — a given name and a surname, each a word of its vocabulary — and
+// the login an application gives them: the two in lowercase letters, set against each other in
+// one of the ways applications write them.
+func (f Fake) Person() (name, login string) {
+	given, family := f.wordOf(givenNames), f.wordOf(familyNames)
+	return capital(given) + " " + capital(family), loginForms[f.rng.IntN(len(loginForms))](given, family)
+}
+
+// Username returns the login of a person.
 func (f Fake) Username() string {
-	return f.faker.Internet().User()
+	_, login := f.Person()
+	return login
 }
 
-// Name returns a person's name: a first name and a last name of the vocabulary. The name
-// the faker library puts together itself builds a replacer of strings on every call, more
-// than a document of thousands of names can afford.
+// Name returns the name of a person.
 func (f Fake) Name() string {
-	person := f.faker.Person()
-	return person.FirstName() + " " + person.LastName()
+	name, _ := f.Person()
+	return name
 }
 
-// Domain returns a host under a top-level domain that is not delegated.
+// Domain returns a host under one of the domains of the response: an English word as the
+// label, and the domain.
 func (f Fake) Domain() string {
-	label, _, _ := strings.Cut(f.faker.Internet().Domain(), ".")
-	return label + "." + f.faker.RandomStringElement(safeTLD)
+	return f.wordOf(englishWords) + "." + f.pick(f.domains)
 }
 
-// Email returns an address at a host that is not delegated.
-func (f Fake) Email() string {
-	return f.faker.Internet().User() + "@" + f.Domain()
-}
-
-// DictionaryWord returns a word of the dictionary the fake values draw their words from:
-// the word list of the faker library.
-func (f Fake) DictionaryWord() string {
-	return f.faker.Lorem().Word()
-}
-
-// Password returns a password that names itself a fake before its random part. The
-// random part is a word: none of its characters breaks the quoting of a format the
-// password is rendered into.
+// Password returns a password: two English words in a row. None of its characters breaks the
+// quoting of a format the password is rendered into.
 func (f Fake) Password() string {
-	return fakeMarker + f.DictionaryWord()
+	return string(f.appendWord(f.appendWord(nil, englishWords), englishWords))
 }
 
 // MD5 returns a digest in the shape of an MD5 hash, taken over a random identifier.
@@ -122,12 +164,13 @@ func (f Fake) B64() string {
 	return base64.StdEncoding.EncodeToString(f.random(b64Bytes))
 }
 
-// JWT returns a token in the shape of a signed JWT. Its issuer names it a fake, and its
-// signature is random in the length of an HMAC-SHA256 signature: no key verifies it.
+// JWT returns a token in the shape of a signed JWT. Its issuer is a host that is not
+// delegated, and its signature is random in the length of an HMAC-SHA256 signature: no key
+// verifies it.
 func (f Fake) JWT() string {
 	parts := []string{
 		`{"alg":"HS256","typ":"JWT"}`,
-		`{"iss":"` + FakeIssuer + `"}`,
+		`{"iss":"` + f.Domain() + `"}`,
 		string(f.random(sha256.Size)),
 	}
 	for i, part := range parts {
@@ -143,11 +186,15 @@ func (f Fake) ISO8601() string {
 	return f.now.Add(-ago).UTC().Format(time.RFC3339)
 }
 
+// addressKind is the kind of an address, which no source draws alone: a login of the response
+// at the domain of the labyrinth, for the addresses of one organization stand at one domain.
+// A placeholder asks for it as it does for the fake values, under "fake." and under "site.".
+const addressKind = "email"
+
 // fakeKinds are the fake values a placeholder asks for under "fake.", each by its kind.
 var fakeKinds = map[string]func(Fake) string{
 	"ipv4":     Fake.IPv4,
 	"uuid":     Fake.UUID,
-	"email":    Fake.Email,
 	"username": Fake.Username,
 	"name":     Fake.Name,
 	"domain":   Fake.Domain,
@@ -184,8 +231,8 @@ func (f Fake) random(n int) []byte {
 	return raw[:n]
 }
 
-// identifier returns a random identifier: the input of a digest, wide enough that the
-// digest fits no text anyone holds.
+// identifier returns a random identifier, the input of a digest: a UUID, wide enough that
+// the digest is the digest of no text anyone holds.
 func (f Fake) identifier() string {
-	return f.faker.UUID().V4()
+	return f.UUID()
 }

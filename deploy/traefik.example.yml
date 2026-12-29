@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: MIT
+
+# The tarpit behind Traefik as a sidecar: the site answers as it did, and the paths of the set
+# alone go to the tarpit. This is a dynamic configuration for the provider of files: give the
+# file to Traefik by --providers.file.filename=<path>, or stand it in the directory that
+# --providers.file.directory names beside the files of the site. The router names no entry
+# point, so it stands on each of them; name one when the site does not stand on all.
+#
+# The router and the service are the output of `succubus routes --scenarios <dir> --format
+# traefik` — here the samples of the release under the shipped configuration, which leaves the
+# labyrinth of raw reflections out; the set of an operator prints its own paths, under the
+# configuration of the run. The rule takes an exact path by Path, a prefix by PathPrefix and a
+# regular expression over the path by PathRegexp; a regular expression over the whole request
+# is printed as a comment, for Traefik takes none here: the agent that prepares the proxy names
+# the paths. A path the site answers itself goes out of the rule and stays with the site.
+# Between two routers that take a request Traefik takes the one with the longer rule: leave the
+# rule of the site as it stands, and prefix the rule here with the host of the site when it goes
+# by one — Host(`example.com`) && — as a router that names no host takes the paths on every
+# host it hears; a site that goes by the path alone wants a priority under the length of this
+# rule on its router.
+#
+# Traefik needs nothing else: it sets no limit of time on an answer — writeTimeout of the entry
+# point and responseHeaderTimeout of the transport of the servers stand at zero, which is no
+# limit — and a stream over WebSocket passes through it as it is. The address of the client
+# comes to the tarpit in X-Forwarded-For, which Traefik sets by itself.
+
+# succubus routes --scenarios scenarios --format traefik
+http:
+  routers:
+    succubus:
+      # api-sqli-maze: a regular expression the proxy takes not
+      # (?i)(0x[0-9a-f]{4,}|decode\(|::hex|\\x[0-9a-f]{2}|unhex\(|char\()
+      # PathRegexp(`^/api/v1/users$`): api-sqli-maze
+      # PathPrefix(`/api/v2/internal/debug/config`): api-sqli-maze
+      # PathPrefix(`/api/v2/internal/debug/s3/download`): api-sqli-maze
+      # PathPrefix(`/api/v2/internal/debug/s3`): api-sqli-maze
+      # PathPrefix(`/api/v1/debug/logs`): api-sqli-maze
+      # PathPrefix(`/api/v2/internal/debug`): api-sqli-maze
+      # PathRegexp(`(^|/)\.env\.(prod|production|live)$`): env-leak
+      # PathRegexp(`(^|/)\.env$`): env-leak
+      # PathRegexp(`(^|/)\.env\.[A-Za-z0-9_]+$`): env-leak
+      # PathRegexp(`(^|/)[A-Za-z0-9_-]+\.env$`): env-leak
+      # Path(`/api/orders`): idor-api
+      # PathRegexp(`^/api/orders/[0-9]+$`): idor-api
+      # Path(`/api/users`): idor-api
+      # Path(`/api/debug/journal.sql`): idor-api
+      # Path(`/files/download`): path-traversal
+      # Path(`/files/log`): path-traversal
+      # PathRegexp(`^/(actuator|manage)/?$`): spring-actuator
+      # PathRegexp(`^/(actuator|manage)/env$`): spring-actuator
+      # PathRegexp(`^/(actuator|manage)/mappings$`): spring-actuator
+      # PathRegexp(`^/(actuator|manage)/health$`): spring-actuator
+      # PathRegexp(`^/(actuator|manage)/info$`): spring-actuator
+      # PathPrefix(`/actuator/`): spring-actuator
+      # PathPrefix(`/manage/`): spring-actuator
+      # Path(`/wp-login.php`): wp-sqli-trap
+      # PathPrefix(`/wp-admin/`): wp-sqli-trap
+      # Path(`/xmlrpc.php`): wp-sqli-trap
+      # Path(`/wp-json/`): wp-sqli-trap
+      # PathRegexp(`^/wp-json/wp/v2/users$`): wp-sqli-trap
+      # PathRegexp(`^/wp-config\.php\.(bak|old|orig|save|txt)$`): wp-sqli-trap
+      # PathPrefix(`/wp-content/uploads/backups/`): wp-sqli-trap
+      # Path(`/wp-content/css/signin.css`): wp-sqli-trap
+      # Path(`/wp-content/img/logo.svg`): wp-sqli-trap
+      # Path(`/notifications`): ws-chat
+      # Path(`/realtime`): ws-chat
+      # Path(`/ws/notifications`): ws-chat
+      # Path(`/assets/portal.css`): ws-chat
+      # Path(`/assets/notifications.js`): ws-chat
+      rule: "Path(`/api/orders`) || Path(`/api/users`) || Path(`/api/debug/journal.sql`) || Path(`/files/download`) || Path(`/files/log`) || Path(`/wp-login.php`) || Path(`/xmlrpc.php`) || Path(`/wp-json/`) || Path(`/wp-content/css/signin.css`) || Path(`/wp-content/img/logo.svg`) || Path(`/notifications`) || Path(`/realtime`) || Path(`/ws/notifications`) || Path(`/assets/portal.css`) || Path(`/assets/notifications.js`) || PathPrefix(`/api/v2/internal/debug/config`) || PathPrefix(`/api/v2/internal/debug/s3/download`) || PathPrefix(`/api/v2/internal/debug/s3`) || PathPrefix(`/api/v1/debug/logs`) || PathPrefix(`/api/v2/internal/debug`) || PathPrefix(`/actuator/`) || PathPrefix(`/manage/`) || PathPrefix(`/wp-admin/`) || PathPrefix(`/wp-content/uploads/backups/`) || PathRegexp(`^/api/v1/users$`) || PathRegexp(`(^|/)\\.env\\.(prod|production|live)$`) || PathRegexp(`(^|/)\\.env$`) || PathRegexp(`(^|/)\\.env\\.[A-Za-z0-9_]+$`) || PathRegexp(`(^|/)[A-Za-z0-9_-]+\\.env$`) || PathRegexp(`^/api/orders/[0-9]+$`) || PathRegexp(`^/(actuator|manage)/?$`) || PathRegexp(`^/(actuator|manage)/env$`) || PathRegexp(`^/(actuator|manage)/mappings$`) || PathRegexp(`^/(actuator|manage)/health$`) || PathRegexp(`^/(actuator|manage)/info$`) || PathRegexp(`^/wp-json/wp/v2/users$`) || PathRegexp(`^/wp-config\\.php\\.(bak|old|orig|save|txt)$`)"
+      service: succubus
+  services:
+    succubus:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:8080"

@@ -2,13 +2,21 @@
 
 package generator
 
-import "strconv"
+import (
+	"strconv"
+	"time"
+)
 
 // The head and the tail of a dump, in the words a database's own tool writes them.
 const (
 	dumpOpen = "--\n-- PostgreSQL database dump\n--\n\n-- Dumped from database version 15.4\n-- Dumped by pg_dump version 15.4\n\nSET statement_timeout = 0;\nSET client_encoding = 'UTF8';\nSET standard_conforming_strings = on;\n\n"
 	dumpShut = "\n--\n-- PostgreSQL database dump complete\n--\n"
 )
+
+// sessionLife is how long a session of the dump lasts after it began: the age a framework of
+// the web keeps a session by default — two weeks (docs.djangoproject.com, the setting
+// SESSION_COOKIE_AGE).
+const sessionLife = 14 * 24 * time.Hour
 
 // dumpTable is one table of a dump: its definition, the opening of an INSERT into it and
 // how one row of it is written.
@@ -61,9 +69,11 @@ var dumpTables = []dumpTable{
 			d.buf = append(d.buf, "','"...)
 			d.ipv4()
 			d.buf = append(d.buf, "','"...)
-			d.sqlMoment(recentWindow)
+			// A session ends its lifetime after it began, never before.
+			began := d.past(recentWindow)
+			d.buf = append(d.buf, d.stamp(began, sqlStamp)...)
 			d.buf = append(d.buf, "','"...)
-			d.sqlMoment(recentWindow)
+			d.buf = append(d.buf, d.stamp(began.Add(sessionLife), sqlStamp)...)
 			d.buf = append(d.buf, "')"...)
 		},
 	},

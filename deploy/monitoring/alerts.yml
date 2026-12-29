@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+
+# The alarms of the tarpit. DoubleTouched reads the counter of the doubles: it has no window —
+# every answer of a double since the start of the run keeps the alarm on, and a run started
+# again begins the counter at zero. SuccubusDown reads what Prometheus asks and gets no answer.
+groups:
+  - name: succubus
+    rules:
+      - alert: DoubleTouched
+        expr: succubus_tripwire_requests_total > 0
+        annotations:
+          summary: 'A double was touched: scenario {{ $labels.scenario }}'
+
+      - alert: SuccubusDown
+        expr: up{job="succubus"} == 0
+        annotations:
+          summary: The tarpit answers not on its listener of the management

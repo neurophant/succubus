@@ -22,12 +22,10 @@ var bait = "settings backup: /wp-config.php.bak, then /wp-content/debug.log"
 const documentSeeds = 50
 
 // documentSizes are the sizes of a document the tests and the benchmark read, in kilobytes:
-// the sizes the acceptance criterion names, from the least a scenario of the release asks
-// to the most a scenario may ask.
-var documentSizes = []int{16, 64, 512}
+// from the least a scenario of the release asks to the most a scenario may ask.
+var documentSizes = []int{16, 64}
 
-// request names a document of a kind and of a size in kilobytes at a seed; a loose object
-// is named after a commit.
+// request names a document of a kind and of a size in kilobytes at a seed.
 func request(kind string, kb int, seed uint64) BloatRequest {
 	return BloatRequest{
 		Kind:  kind,
@@ -36,7 +34,6 @@ func request(kind string, kb int, seed uint64) BloatRequest {
 		Seed:  seed,
 		Now:   moment,
 		Bait:  bait,
-		Hash:  commitName,
 	}
 }
 
@@ -96,30 +93,18 @@ func TestGenerate_SizeBounds(t *testing.T) {
 	require.Less(t, len(out), 128*bytesPerKB+slackBytes)
 }
 
-// TestBait reads that every sort of document that takes a bait carries it exactly once,
-// and that over the seeds the bait stands in the first half of the document for some seed
-// and in the second half for another; a sort that takes no bait carries none. The middle
-// size is read: its documents hold from dozens to thousands of records to stand in.
+// TestBait reads that every sort of document carries its bait exactly once, and that over
+// the seeds the bait stands in the first half of the document for some seed and in the
+// second half for another. The middle size is read: its documents hold from dozens to
+// thousands of records to stand in.
 func TestBait(t *testing.T) {
 	kb := documentSizes[len(documentSizes)/2]
 	for _, name := range Kinds() {
-		if kinds[name].bait == nil {
-			require.NotContains(t, string(generate(t, request(name, kb, 0))), bait, "%s takes no bait", name)
-			continue
-		}
-
-		written := bait
-		if name == "refs" {
-			written = strings.ReplaceAll(bait, " ", "-")
-		}
 		var places []float64
 		for seed := range documentSeeds {
 			out := string(generate(t, request(name, kb, uint64(seed))))
-			require.Equal(t, 1, strings.Count(out, written), "%s, seed %d: the bait exactly once", name, seed)
-			if written != bait {
-				require.NotContains(t, out, bait, "%s, seed %d", name, seed)
-			}
-			places = append(places, float64(strings.Index(out, written))/float64(len(out)))
+			require.Equal(t, 1, strings.Count(out, bait), "%s, seed %d: the bait exactly once", name, seed)
+			places = append(places, float64(strings.Index(out, bait))/float64(len(out)))
 		}
 
 		slices.Sort(places)
@@ -154,11 +139,6 @@ func TestGenerate_Errors(t *testing.T) {
 		_, err := Generate(io.Discard, br)
 		require.ErrorContains(t, err, "the size of a document", "%d to %d kilobytes", sizes[0], sizes[1])
 	}
-
-	br := request("git_object", 16, 0)
-	br.Hash = strings.Repeat("a", hashHex-1) + "g"
-	_, err = Generate(io.Discard, br)
-	require.ErrorContains(t, err, "does not end in a hexadecimal digit")
 
 	// What the writer takes is what the generator counts: a failing writer takes nothing,
 	// and one that stops reports where it stopped.

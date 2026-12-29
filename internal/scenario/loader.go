@@ -24,6 +24,7 @@ type Limits struct {
 	MaxBloatKB   int
 	MaxHoldMS    int
 	MaxBaitBytes int
+	AllowRaw     bool // a labyrinth with a state that reflects raw loads; without it such a labyrinth is left out of the set
 }
 
 // unbounded names the rules whose limit is not given.
@@ -177,6 +178,9 @@ func parse(source Source, limits Limits) (*Scenario, []*Issue, []*Issue) {
 	if len(errs) > 0 {
 		return nil, inFileOrder(warnings), inFileOrder(errs)
 	}
+	if s.leftOut {
+		return nil, inFileOrder(warnings), nil
+	}
 	warnings = append(warnings, s.resolveDepth(&sc)...)
 	s.resolveDefaults(&sc)
 	sc.src = s
@@ -258,11 +262,13 @@ func crossFile(res *Result) []*Issue {
 	return errs
 }
 
-// site locates the nodes of a loaded scenario, for the lines its issues are placed at.
+// site locates the nodes of a loaded scenario, for the lines its issues are placed at; it
+// marks too a scenario the rules leave out of the set.
 type site struct {
-	file string
-	id   string
-	root *yaml.Node
+	file    string
+	id      string
+	root    *yaml.Node
+	leftOut bool
 }
 
 func (s *site) issue(line int, rule, format string, args ...any) *Issue {

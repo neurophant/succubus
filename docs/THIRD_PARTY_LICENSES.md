@@ -7,7 +7,6 @@ The packages that build Succubus, test-only imports included, with the license e
 | github.com/beorn7/perks/quantile | v1.0.1 | MIT | https://github.com/beorn7/perks/blob/v1.0.1/LICENSE |
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT | https://github.com/cespare/xxhash/blob/v2.3.0/LICENSE.txt |
 | github.com/coder/websocket | v1.8.17 | ISC | https://github.com/coder/websocket/blob/v1.8.17/LICENSE.txt |
-| github.com/jaswdr/faker/v2 | v2.10.0 | MIT | https://github.com/jaswdr/faker/blob/v2.10.0/LICENSE |
 | github.com/kylelemons/godebug/diff | v1.1.0 | Apache-2.0 | https://github.com/kylelemons/godebug/blob/v1.1.0/LICENSE |
 | github.com/munnerz/goautoneg | v0.0.0-20191010083416-a7dc8b61c822 | BSD-3-Clause | https://github.com/munnerz/goautoneg/blob/a7dc8b61c822/LICENSE |
 | github.com/prometheus/client_golang/internal/github.com/golang/gddo/httputil | v1.25.0 | BSD-3-Clause | https://github.com/prometheus/client_golang/blob/v1.25.0/internal/github.com/golang/gddo/LICENSE |

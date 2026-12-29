@@ -28,6 +28,16 @@ const (
 	kilobytesPerMB = 1024
 )
 
+// The bounds of a name of a host are what RFC 1035, section 2.3.4, states for them: a
+// label is sixty-three octets at most, and a name two hundred and fifty-five octets on the
+// wire. The wire form counts a byte of length before every label and the empty root label,
+// which takes two octets of the name: its text is two hundred and fifty-three characters
+// at most.
+const (
+	maxDomainLabel = 63
+	maxDomainName  = 253
+)
+
 // Duration is a span of time written as the time package reads it: 30m, 2s.
 type Duration struct{ time.Duration }
 
@@ -55,10 +65,14 @@ type Config struct {
 	DelayScale     float64    `yaml:"delay_scale"`
 	Fallback       string     `yaml:"fallback"`
 	TrustedProxies []string   `yaml:"trusted_proxies"`
+	Domains        []string   `yaml:"domains"`        // the domains the invented hosts stand under; empty keeps zones that are not delegated
+	RawReflection  bool       `yaml:"raw_reflection"` // a labyrinth with a state that reflects raw loads; off, such a labyrinth is left out of the set
 	Exclude        Exclude    `yaml:"exclude"`
 	Dashboard      Dashboard  `yaml:"dashboard"`
 	Log            Log        `yaml:"log"`
 	ServeRobots    bool       `yaml:"serve_robots"`
+	Robots         string     `yaml:"robots"`         // the text of robots.txt; empty keeps the factory one
+	NotFoundPage   string     `yaml:"not_found_page"` // the page of a request no route takes; empty keeps the factory one
 }
 
 // Management is the listener that reports about the tarpit and is not opened to the world.
@@ -143,7 +157,8 @@ func Default() Config {
 			BudgetWait:           Duration{2 * time.Second},
 			MaxHold:              Duration{120 * time.Second},
 			MaxBodyReadKB:        8,
-			MaxBloatKB:           512,
+			// One limit on the size of a generated document for every set: a document stays light.
+			MaxBloatKB: 64,
 		},
 		DelayScale:     1.0,
 		Fallback:       "not_found",
@@ -191,8 +206,8 @@ func (c *Config) Validate() error {
 		}
 	}
 
-	check(c.listenAt("listen", c.Listen))
-	check(c.listenAt("management.listen", c.Management.Listen))
+	check(ListenAddress("listen", c.Listen))
+	check(ListenAddress("management.listen", c.Management.Listen))
 
 	if c.Session.Key != "ip" && c.Session.Key != "ip+ua" {
 		check(errors.New("session.key: ip and ip+ua are the two ways to tell sessions apart, and not " + strconv.Quote(c.Session.Key)))
@@ -229,6 +244,11 @@ func (c *Config) Validate() error {
 	if c.DelayScale < 0 || math.IsNaN(c.DelayScale) {
 		check(errors.New("delay_scale: a multiplier of delays is zero or more"))
 	}
+	for _, domain := range c.Domains {
+		if !domainName(domain) {
+			check(errors.New("domains: a name of a host in lowercase letters, digits, the hyphen and dots, like corp.example.com, and not " + strconv.Quote(domain)))
+		}
+	}
 	if c.Fallback != "not_found" {
 		check(errors.New("fallback: not_found is the one answer when no route takes a request; a scenario as the fallback is not made, and not " + strconv.Quote(c.Fallback)))
 	}
@@ -248,12 +268,34 @@ func (c *Config) Validate() error {
 	return errors.Join(errs...)
 }
 
-// listenAt reports an address a listener cannot be opened on.
-func (c *Config) listenAt(key, address string) error {
+// ListenAddress reports an address a listener cannot be opened on: the form of every address
+// of a listener of the tarpit — a host and a port, and nothing before them.
+func ListenAddress(key, address string) error {
 	if _, _, err := net.SplitHostPort(address); err != nil {
 		return fmt.Errorf("%s: an address as host:port, and not %s: %w", key, strconv.Quote(address), err)
 	}
 	return nil
+}
+
+// domainName says whether a text is a name of a host as RFC 1035, section 2.3.3, writes
+// its preferred form: labels of lowercase letters, digits and the hyphen, the hyphen never
+// at an edge of a label, a dot between the labels and nowhere else.
+func domainName(name string) bool {
+	if name == "" || len(name) > maxDomainName {
+		return false
+	}
+	for _, label := range strings.Split(name, ".") {
+		if label == "" || len(label) > maxDomainLabel || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, c := range label {
+			lower, digit := c >= 'a' && c <= 'z', c >= '0' && c <= '9'
+			if !lower && !digit && c != '-' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // Sets are the patterns of a configuration once compiled: the addresses whose forwarded

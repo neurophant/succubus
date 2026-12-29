@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# A labyrinth whose bait names a path with a placeholder inside: the bait names a shape, not
+# a way, and the check of the baits leaves it alone and names it.
+id: shaped
+name: "The shaped bait"
+routes:
+  - when: { path: /shaped }
+    goto: page
+  - when: { path_prefix: /shaped/part }
+    goto: part
+states:
+  page:
+    bloat:
+      kind: env_dump
+      size_kb: 1
+      bait: "next: /shaped/part?n={{visit_next}}"
+  part:
+    depth: 1
+    body: a part

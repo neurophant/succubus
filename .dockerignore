@@ -1,7 +1,6 @@
 # Mirrors .gitignore: what version control never keeps never enters the build context.
 
-# the punchtape zone and the working documents
-.punchtape
+# the working documents
 plans
 handoffs
 paper
@@ -21,11 +20,12 @@ dist
 **/*.gcno
 **/*.gcda
 
-# the runs of the field trial and of the integration tests
-experiments/data
+# the runs of the field trial, of the integration tests and of the suite of end to end
+research/experiments/data
+research/e2e/data
 
 # the repository-local uv venv and Python caches
-.venv
+/research/.venv
 .mypy_cache
 .ruff_cache
 **/__pycache__

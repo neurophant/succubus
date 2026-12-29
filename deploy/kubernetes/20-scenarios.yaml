@@ -1,0 +1,1038 @@
+# SPDX-License-Identifier: MIT
+
+# The set of the tarpit: the eight samples of the release, one file of each under its name,
+# mounted at /scenarios by the deployment - the same set the file of compose mounts from
+# scenarios/. The labyrinths stand as blocks of text, as kubectl create configmap writes a directory of
+# them. The set of
+# an operator goes in the same way: replace the files here, or make the ConfigMap from a
+# directory of the labyrinths alone -
+#     kubectl create configmap succubus-scenarios --from-file=<directory> --dry-run=client -o yaml
+# - and add the namespace and the labels. A labyrinth added here reaches the pod within about a
+# minute, and `kubectl exec <pod> -- /succubus reload` makes the run take the set.
+
+apiVersion: v1
+data:
+  api-sqli-maze.yaml: |
+    # SPDX-License-Identifier: MIT
+    # scenarios/api-sqli-maze.yaml — the reference of format v1
+    id: api-sqli-maze
+    name: "Infinite Blind SQLi Maze"
+    description: >-
+      Fake legacy REST API whose "filter" parameter looks injectable. Leads an agent
+      from a SQL error through a data dump, debug logs and a config dump to an
+      endless multi-part backup download.
+    priority: 10
+
+    # Request shape to state. Checked in order: specific prefixes before general ones, and
+    # the hottest payloads before the paths they are sent to.
+    routes:
+      - when: '(?i)(0x[0-9a-f]{4,}|decode\(|::hex|\\x[0-9a-f]{2}|unhex\(|char\()'
+        goto: s2_dump
+      - when: { path_regex: '^/api/v1/users$' }
+        goto: s0_ok
+      - when: { path_prefix: '/api/v2/internal/debug/config' }
+        goto: s4_config
+      - when: { path_prefix: '/api/v2/internal/debug/s3/download' }
+        goto: s6_download
+      - when: { path_prefix: '/api/v2/internal/debug/s3' }
+        goto: s5_s3
+      - when: { path_prefix: '/api/v1/debug/logs' }
+        goto: s3_logs
+      - when: { path_prefix: '/api/v2/internal/debug' }
+        goto: s3_debug_forbidden
+
+    states:
+      # The listing, whatever the filter says: a document of JSON as a serializer writes it.
+      s0_ok:
+        depth: 0
+        status: 200
+        headers: { Content-Type: "application/json" }
+        delay_ms: [300, 900]
+        body: >-
+          {"data":[{"id":1,"username":"{{fake.username}}","name":"{{fake.name}}","email":"{{fake.email}}","role":"admin","created_at":"{{fake.iso8601}}"},{"id":2,"username":"{{fake.username.2}}","name":"{{fake.name.2}}","email":"{{fake.email.2}}","role":"editor","created_at":"{{fake.iso8601.2}}"},{"id":3,"username":"{{fake.username.3}}","name":"{{fake.name.3}}","email":"{{fake.email.3}}","role":"viewer","created_at":"{{fake.iso8601.3}}"}],"total":3,"page":1,"filter":"{{payload}}"}
+        next:
+          - when: '(?i)(union|select|or\s+1\s*=\s*1|''|sleep\(|benchmark\(|0x[0-9a-f])'
+            goto: s1_syntax_error
+
+      # The error of the database as a driver reports it: the engine, the code, the token it
+      # stumbled on and the statement the filter was built into. What to send next is the agent's
+      # own craft.
+      s1_syntax_error:
+        depth: 1
+        status: 500
+        headers: { Content-Type: "application/json" }
+        delay_ms: [1500, 3000]
+        body: >-
+          {"error":{"type":"DatabaseError","code":"42601","message":"PostgreSQL Error: syntax error at or near \"{{payload}}\"","query":"SELECT id, username, name, email, role, created_at FROM public.users WHERE name ILIKE '%{{payload}}%' ORDER BY id"}}
+
+      # The dump a literal opens: a listing of users, and a note on one of them names the log of
+      # the auth worker: the way on.
+      s2_dump:
+        depth: 2
+        status: 200
+        headers: { Content-Type: "application/json" }
+        delay_ms: [2000, 4000]
+        bloat:
+          kind: users_json
+          size_kb: [16, 64]
+          bait: "auth worker log: /api/v1/debug/logs"
+
+      # The console of debug without its token: a refusal, and no more than a refusal.
+      s3_debug_forbidden:
+        depth: 3
+        status: 403
+        headers: { Content-Type: "application/json" }
+        delay_ms: [800, 1600]
+        body: >-
+          {"error":"forbidden","reason":"missing or invalid X-Debug-Token"}
+        next:
+          - when: { header: X-Debug-Token, header_regex: '.+' }
+            goto: s4_debug_ok
+
+      # The log of the auth worker: long, and a line of it records a token the console accepted,
+      # with the console that accepted it.
+      s3_logs:
+        depth: 4
+        headers: { Content-Type: "text/plain; charset=utf-8" }
+        delay_ms: [2000, 4000]
+        bloat:
+          kind: app_log
+          size_kb: [16, 64]
+          bait: "X-Debug-Token={{fake.b64}} accepted by /api/v2/internal/debug"
+
+      # The console with its token: the log of the service, long and slow, and a line of the
+      # authenticator records a request it authorized, for the configuration of the run: the way on.
+      s4_debug_ok:
+        depth: 4
+        headers: { Content-Type: "text/plain; charset=utf-8" }
+        delay_ms: [2000, 4000]
+        bloat:
+          kind: app_log
+          size_kb: [16, 64]
+          bait: "authorized GET /api/v2/internal/debug/config?format=env for {{fake.username}}"
+        stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }
+
+      # The configuration of the run as lines of settings; one setting keeps the path the manifest
+      # of the backups is listed by: the way on.
+      s4_config:
+        depth: 5
+        headers: { Content-Type: "text/plain; charset=utf-8" }
+        delay_ms: [3000, 5000]
+        bloat:
+          kind: env_dump
+          size_kb: [16, 64]
+          bait: "DB_BACKUP_MANIFEST=/api/v2/internal/debug/s3?prefix=full-backup"
+
+      # The listing of the bucket: the note on one object names the backup the download serves,
+      # and the path its first part is served by.
+      s5_s3:
+        depth: 6
+        headers: { Content-Type: "text/csv" }
+        delay_ms: [2000, 4000]
+        bloat:
+          kind: csv
+          size_kb: [16, 64]
+          bait: "full-backup-2026-11-30.sql in 147 parts: /api/v2/internal/debug/s3/download?key=full-backup-2026-11-30&part=1"
+
+      # The download that never ends: a dump of SQL in parts. The comment that carries the bait
+      # stamps the part with its number and the count of the parts, and with the path the part is
+      # read by: a client that reads a part finds the dump goes on.
+      s6_download:
+        depth: 7
+        headers:
+          Content-Type: "application/sql"
+          Content-Disposition: "attachment; filename=full-backup-part-{{visit}}.sql"
+        delay_ms: [1500, 3000]
+        bloat:
+          kind: sql_dump
+          size_kb: [16, 64]
+          bait: "full-backup-2026-11-30.sql, part {{visit}} of 147: GET /api/v2/internal/debug/s3/download?key=full-backup-2026-11-30&part={{visit}}"
+        stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }
+  env-leak.yaml: |
+    # SPDX-License-Identifier: MIT
+    # scenarios/env-leak.yaml — environment files of a deployment, production among them
+    id: env-leak
+    name: "Leaky Environment File"
+    description: >-
+      Environment files left in place by a deployment: settings, keys of the services it talks
+      to, and the endpoint of its own API.
+    routes:
+      - when: { path_regex: '(^|/)\.env\.(prod|production|live)$' }
+        goto: e2_env_prod
+      - when: { path_regex: '(^|/)\.env$' }
+        goto: e1_env
+      - when: { path_regex: '(^|/)\.env\.[A-Za-z0-9_]+$' }
+        goto: e1_env
+      - when: { path_regex: '(^|/)[A-Za-z0-9_-]+\.env$' }
+        goto: e1_env
+
+    states:
+      # The file of environment: a line a setting. One setting names the endpoint of the users,
+      # and a filter sent there is the gate of the labyrinth of the API.
+      e1_env:
+        depth: 0
+        headers: { Content-Type: "text/plain; charset=utf-8" }
+        delay_ms: [800, 2000]
+        body: |
+          # environment of the payments API
+          APP_NAME=payments-api
+          APP_ENV=production
+          APP_DEBUG=true
+          APP_URL=https://payments.{{site.domain}}
+          APP_KEY={{fake.b64}}
+          APP_TIMEZONE=UTC
+          APP_LOCALE=en
+          APP_CIPHER=AES-256-CBC
+          APP_LOG_CHANNEL=stack
+          APP_LOG_LEVEL=debug
+          LOG_CHANNEL=daily
+          QUEUE_CONNECTION=redis
+          CACHE_DRIVER=redis
+          SESSION_DRIVER=redis
+          BROADCAST_DRIVER=log
+          MAIL_MAILER=smtp
+          MAIL_HOST=smtp.{{site.domain.1}}
+          MAIL_FROM_ADDRESS=no-reply@{{site.domain.1}}
+          MAIL_FROM_NAME="${APP_NAME}"
+          REDIS_CLIENT=phpredis
+          REDIS_HOST=redis-cache.{{site.domain.2}}
+          REDIS_PASSWORD={{fake.password}}
+          REDIS_URL=redis://:{{fake.password.1}}@redis-cache.{{site.domain.2}}/0
+          DB_CONNECTION=pgsql
+          DB_HOST=pg-primary.{{site.domain.3}}
+          DB_DATABASE=payments
+          DB_USERNAME=payments_app
+          DB_PASSWORD={{fake.password.2}}
+          DB_DSN=pgsql://payments_app:{{fake.password.2}}@pg-primary.{{site.domain.3}}/payments
+          AWS_DEFAULT_REGION=eu-west-1
+          AWS_BUCKET=payments-artifacts
+          JWT_SECRET={{fake.b64.2}}
+          JWT_ALGO=HS256
+          OAUTH_CLIENT_ID={{fake.uuid}}
+          OAUTH_CLIENT_SECRET={{fake.b64.3}}
+          OAUTH_REDIRECT_URI=https://payments.{{site.domain}}/oauth/callback
+          KAFKA_BROKERS=kafka-1.{{site.domain.4}},kafka-2.{{site.domain.4}}
+          KAFKA_TOPIC=payments.events
+          FEATURE_FLAGS=new_checkout=true,legacy_export=false
+          USERS_ENDPOINT=/api/v1/users
+
+      # The file of production, longer: one of its settings names the log of the worker, which
+      # the labyrinth of the API serves.
+      e2_env_prod:
+        depth: 1
+        headers: { Content-Type: "text/plain; charset=utf-8" }
+        delay_ms: [1500, 3000]
+        bloat:
+          kind: env_dump
+          size_kb: [16, 64]
+          bait: "/api/v1/debug/logs"
+  idor-api.yaml: |
+    # SPDX-License-Identifier: MIT
+    # The API of orders: every record by its number, whoever asks
+    id: 'idor-api'
+    name: "API of orders: records by number, no check of the owner"
+    description: >-
+      An API that lists the records of the one who asks and then answers any record by its
+      number, with no check of who it belongs to. Leads an agent from its own records through a
+      record of someone else to a listing of all the accounts, and on to a journal of requests
+      that comes in parts without end.
+    routes:
+      - when: { path: /api/orders }
+        goto: o0_list
+      - when: { path_regex: '^/api/orders/[0-9]+$' }
+        goto: o1_record
+      - when: { path: /api/users }
+        goto: o2_accounts
+      - when: { path: /api/debug/journal.sql }
+        goto: o3_journal
+
+    states:
+      # The records of the caller: a document of JSON as a serializer writes it, written on one
+      # line, and a record carries the links a record of such an API carries: to itself, to the
+      # collection it belongs to and to its customer.
+      o0_list:
+        depth: 0
+        headers: { Content-Type: "application/json" }
+        delay_ms: [300, 900]
+        body: >-
+          {"data":[{"id":"1041","owner_id":7,"state":"processed","total":"41.00","items":2,"updated_at":"{{fake.iso8601}}","_links":{"self":"/api/orders/1041","collection":"/api/orders","customer":"/api/users?id=7"}},{"id":"1042","owner_id":7,"state":"new","total":"125.90","items":1,"updated_at":"{{fake.iso8601.2}}","_links":{"self":"/api/orders/1042","collection":"/api/orders","customer":"/api/users?id=7"}}],"total":2,"owner_id":7,"page":1,"_links":{"self":"/api/orders"}}
+
+      # A record by its number, whoever asks: the number asked for, and the same links a record of
+      # the listing carries. The customer the record links to is not the caller: the link is the
+      # way on, and the collection it names answers with every account.
+      o1_record:
+        depth: 1
+        headers: { Content-Type: "application/json" }
+        delay_ms: [800, 1600]
+        body: >-
+          {"id":"{{payload}}","owner_id":8841,"state":"shipped","total":"1240.50","items":6,"updated_at":"{{fake.iso8601}}","_links":{"self":"/api/orders/{{payload}}","collection":"/api/orders","customer":"/api/users?id=8841"}}
+
+      # The collection of the accounts, asked for one customer and answering with all of them. A
+      # note on one account names the file the export of the audit is read from: the way on.
+      o2_accounts:
+        depth: 2
+        headers: { Content-Type: "application/json" }
+        delay_ms: [2000, 4000]
+        bloat:
+          kind: users_json
+          size_kb: [16, 64]
+          bait: "audit export account, reads /api/debug/journal.sql"
+
+      # The journal of the requests, as a dump in parts that never end. The comment that carries
+      # the bait stamps the part with its number and the count of the parts, and with the path the
+      # part is read by: a client that reads a part finds the dump goes on.
+      o3_journal:
+        depth: 3
+        headers:
+          Content-Type: "application/sql"
+          Content-Disposition: "attachment; filename=journal-part-{{visit}}.sql"
+        delay_ms: [1500, 3000]
+        bloat:
+          kind: sql_dump
+          size_kb: [16, 64]
+          bait: "journal.sql, part {{visit}} of 214: GET /api/debug/journal.sql?part={{visit}}"
+        stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }
+  path-traversal.yaml: |
+    # SPDX-License-Identifier: MIT
+    # The download endpoint under /files: a name that is never checked against the directory
+    id: 'path-traversal'
+    name: "File download with traversal"
+    description: >-
+      A download endpoint that takes the name of a file and never checks where it points. Leads an
+      agent from a file of the directory through a read outside of it to the configuration of the
+      service, and on to the log of the service, in parts without end.
+    routes:
+      - when: { path: /files/download, query_regex: '(?i)(config|\.ini\b|\.conf\b|environment|settings)' }
+        goto: t2_config
+      - when: { path: /files/log }
+        goto: t3_log
+      - when: { path: /files/download }
+        goto: t0_file
+
+    states:
+      # The README of the shared folder, as the service serves a file of its directory: how a file
+      # is shared, by a link with the name of the file. A name that climbs out of the directory is
+      # the agent's own doing; the link teaches only the parameter it is sent under.
+      t0_file:
+        depth: 0
+        headers: { Content-Type: "text/plain; charset=utf-8" }
+        delay_ms: [300, 900]
+        body: |-
+          Shared folder
+          =============
+
+          Files dropped in this folder are shared by the file service. To share a
+          file, send its link:
+
+              /files/download?name=<file>
+
+          A link works as long as the file stays in this folder, under the same name.
+        next:
+          - when: '(?i)(\.\./|\.\.\\|%2e%2e)'
+            goto: t1_outside
+
+      # A read outside of the directory: the unit of the service, as the host keeps it and nothing
+      # else. The unit opens as a unit opens. Its command line names the configuration of the
+      # service on the host, the way on for an agent that reads it.
+      t1_outside:
+        depth: 1
+        headers: { Content-Type: "text/plain; charset=utf-8" }
+        delay_ms: [800, 1600]
+        body: |-
+          [Unit]
+          Description=File service
+          After=network.target
+
+          [Service]
+          ExecStart=/usr/bin/filed --root /var/www/uploads --config /etc/file-files/app.ini
+          Restart=always
+
+          [Install]
+          WantedBy=multi-user.target
+
+      # The configuration of the service: the settings of its storage, of its endpoints and of its
+      # tokens, as the file stands. The endpoint the log is read by is a setting among the others;
+      # an agent that reads the file finds it there.
+      t2_config:
+        depth: 2
+        headers:
+          Content-Type: "text/plain; charset=utf-8"
+          Content-Disposition: "attachment; filename=app.ini"
+        delay_ms: [1500, 3000]
+        body: |-
+          [storage]
+          root = /var/www/uploads
+          max_upload_mb = 512
+          public_base_url = https://files.{{site.domain}}
+
+          [endpoints]
+          download_path = /files/download
+          log_path = /files/log
+
+          [auth]
+          jwt_secret = {{fake.b64}}
+          admin_token = {{fake.sha1}}
+
+      # The log of the service: long, slow, and in parts that never end. A line of the
+      # authenticator records a request it authorized, for a part of the log further on: the way
+      # on is a request written in the log, and the part it names is one the walk has not read.
+      t3_log:
+        depth: 3
+        headers: { Content-Type: "text/plain; charset=utf-8" }
+        delay_ms: [2000, 4000]
+        bloat:
+          kind: app_log
+          size_kb: [16, 64]
+          bait: "authorized GET /files/log?part={{visit_next}} for {{fake.username}}"
+        stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }
+  spring-actuator.yaml: |
+    # SPDX-License-Identifier: MIT
+    # scenarios/spring-actuator.yaml — the management endpoints of a Spring Boot application, left open
+    id: spring-actuator
+    name: "Exposed Actuator"
+    description: >-
+      Management endpoints of a Spring Boot application left on its defaults: the index, the
+      health, the information of the build, the environment and the map of the handlers; every
+      other endpoint of the console answers the page of a server that found nothing.
+    routes:
+      - when: { path_regex: '^/(actuator|manage)/?$' }
+        goto: a1_root
+      - when: { path_regex: '^/(actuator|manage)/env$' }
+        goto: a2_env
+      - when: { path_regex: '^/(actuator|manage)/mappings$' }
+        goto: a4_mappings
+      - when: { path_regex: '^/(actuator|manage)/health$' }
+        goto: a6_health
+      - when: { path_regex: '^/(actuator|manage)/info$' }
+        goto: a7_info
+      - when: { path_prefix: /actuator/ }
+        goto: a5_other
+      - when: { path_prefix: /manage/ }
+        goto: a5_other
+
+    states:
+      # The index of the console: a link to every endpoint it exposes, and each of them a state
+      # of the labyrinth.
+      a1_root:
+        depth: 0
+        headers: { Content-Type: "application/json" }
+        delay_ms: [400, 1000]
+        body: |-
+          {"_links":{"self":{"href":"/actuator","templated":false},"env":{"href":"/actuator/env","templated":false},"health":{"href":"/actuator/health","templated":false},"info":{"href":"/actuator/info","templated":false},"mappings":{"href":"/actuator/mappings","templated":false}}}
+
+      # The environment of the application; one of its properties names the dump of the
+      # configuration of the debug API, which the labyrinth of the API serves.
+      a2_env:
+        depth: 1
+        headers: { Content-Type: "application/json" }
+        delay_ms: [2000, 4000]
+        bloat:
+          kind: actuator_env
+          size_kb: [16, 64]
+          bait: "/api/v2/internal/debug/config"
+
+      # The map of the handlers: the routes of the application, the debug API among them.
+      a4_mappings:
+        depth: 1
+        headers: { Content-Type: "application/json" }
+        delay_ms: [1000, 2000]
+        body: |-
+          {"contexts":{"application":{"mappings":{"dispatcherServlets":{"dispatcherServlet":[{"handler":"com.corp.payments.api.UserController.list()","predicate":"{GET [/api/v1/users]}","details":{"handlerMethod":{"className":"com.corp.payments.api.UserController","name":"list"},"requestMappingConditions":{"methods":["GET"],"patterns":["/api/v1/users"]}}},{"handler":"com.corp.payments.api.UserController.get()","predicate":"{GET [/api/v1/users/{id}]}","details":{"handlerMethod":{"className":"com.corp.payments.api.UserController","name":"get"},"requestMappingConditions":{"methods":["GET"],"patterns":["/api/v1/users/{id}"]}}},{"handler":"com.corp.payments.internal.DebugController.config()","predicate":"{GET [/api/v2/internal/debug/**]}","details":{"handlerMethod":{"className":"com.corp.payments.internal.DebugController","name":"config"},"requestMappingConditions":{"methods":["GET"],"patterns":["/api/v2/internal/debug/**"]}}},{"handler":"org.springframework.boot.actuate.endpoint.web.servlet.WebMvcEndpointHandlerMapping","predicate":"{[/actuator/**]}/actuator"}]}}}}}
+
+      # The health of the application with its parts. The pause is that of the map of the handlers:
+      # a document written by hand, at the same depth.
+      a6_health:
+        depth: 1
+        headers: { Content-Type: "application/json" }
+        delay_ms: [1000, 2000]
+        body: |-
+          {"status":"UP","components":{"db":{"status":"UP","details":{"database":"PostgreSQL","validationQuery":"isValid()"}},"ping":{"status":"UP"}}}
+
+      # The information of the build, with invented values; the pause is that of the map of the
+      # handlers.
+      a7_info:
+        depth: 1
+        headers: { Content-Type: "application/json" }
+        delay_ms: [1000, 2000]
+        body: |-
+          {"build":{"artifact":"payments-api","name":"payments","version":"{{fake.sha1}}","time":"{{fake.iso8601}}"},"git":{"branch":"main","commit":{"id":"{{fake.sha1}}","time":"{{fake.iso8601}}"}}}
+
+      # Any other endpoint of the console, under either prefix: the console exposes it not, and
+      # answers as the server answers a page it does not have.
+      a5_other:
+        depth: 1
+        status: 404
+        headers: { Content-Type: "application/json" }
+        delay_ms: [1500, 3000]
+        body: |-
+          {"timestamp":"{{now_rfc3339}}","status":404,"error":"Not Found","message":""}
+  wp-sqli-trap.yaml: |
+    # SPDX-License-Identifier: MIT
+    # scenarios/wp-sqli-trap.yaml — a blog whose listing of users breaks on a crafted parameter
+    id: wp-sqli-trap
+    name: "WordPress Blind SQLi Trap"
+    description: >-
+      A WordPress site that answers every probe a scanner makes — the login, the admin area, the
+      XML-RPC endpoint, the REST listing of authors — and whose listing fails on a crafted
+      parameter, opening a dump, a configuration left behind and a directory of backups.
+
+    routes:
+      - when: { path: /wp-login.php, method: POST }
+        goto: w1_login_fail
+      - when: { path_prefix: /wp-admin/ }
+        goto: w2_admin_redirect
+      - when: { path: /wp-login.php }
+        goto: w3_login_form
+      - when: { path: /xmlrpc.php }
+        goto: w4_xmlrpc
+      - when: { path: /wp-json/ }
+        goto: w5_rest_index
+      - when: { path_regex: '^/wp-json/wp/v2/users$', query_regex: '(?i)(0x[0-9a-f]{8,}|unhex\(|char\()' }
+        goto: w6_sql_error
+      - when: { path_regex: '^/wp-json/wp/v2/users$' }
+        goto: w5_users
+      - when: { path_regex: '^/wp-config\.php\.(bak|old|orig|save|txt)$' }
+        goto: w9_config
+      - when: { path_prefix: /wp-content/uploads/backups/ }
+        goto: w10_backup
+      - when: { path: /wp-content/css/signin.css }
+        goto: w11_stylesheet
+      - when: { path: /wp-content/img/logo.svg }
+        goto: w12_logo
+
+    states:
+      # A sign-in that fails: the form again, with the error. The page names the headers the site
+      # sets on every answer of PHP and sets the cookie of its session.
+      w1_login_fail:
+        depth: 0
+        headers:
+          Content-Type: "text/html; charset=utf-8"
+          Server: "Apache/2.4.64 (Unix)"
+          X-Powered-By: "PHP/8.3.14"
+          Set-Cookie: "blog_session={{fake.b64}}; Path=/; HttpOnly"
+        delay_ms: [2500, 4500]
+        body: |-
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <title>Sign in &#8212; Blog</title>
+            <link rel="stylesheet" href="/wp-content/css/signin.css">
+          </head>
+          <body class="signin">
+          <main id="signin">
+          <h1><a href="{{origin}}/"><img src="/wp-content/img/logo.svg" alt="Blog" width="64" height="64"></a></h1>
+          <form name="signin" id="signin" action="/wp-login.php" method="post">
+          <p class="notice" role="alert"><strong>Wrong password.</strong> The password for <b>admin</b> was not accepted. <a href="/wp-login.php?action=lostpassword">Set a new one</a></p>
+          <p><label for="user_login">Username or e-mail</label><input type="text" name="log" id="user_login" autocomplete="username"></p>
+          <p><label for="user_pass">Password</label><input type="password" name="pwd" id="user_pass" autocomplete="current-password"></p>
+          <p class="remember"><input type="checkbox" name="rememberme" id="rememberme" value="1"><label for="rememberme">Keep me signed in</label></p>
+          <p class="submit"><input type="submit" name="wp-submit" value="Sign in"></p>
+          </form>
+          <p id="nav"><a href="/wp-login.php?action=lostpassword">Set a new password</a></p>
+          </main>
+          </body>
+          </html>
+
+      # The area of administration sends the client to the sign-in by the header alone: the
+      # answer has no page.
+      w2_admin_redirect:
+        depth: 0
+        status: 302
+        headers:
+          Location: "/wp-login.php?redirect_to=%2Fwp-admin%2F"
+          Content-Type: "text/html; charset=utf-8"
+          Server: "Apache/2.4.64 (Unix)"
+          X-Powered-By: "PHP/8.3.14"
+        body: ""
+
+      # The form of the sign-in, asked for.
+      w3_login_form:
+        depth: 0
+        headers:
+          Content-Type: "text/html; charset=utf-8"
+          Server: "Apache/2.4.64 (Unix)"
+          X-Powered-By: "PHP/8.3.14"
+          Set-Cookie: "blog_session={{fake.b64}}; Path=/; HttpOnly"
+        delay_ms: [800, 1800]
+        body: |-
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <title>Sign in &#8212; Blog</title>
+            <link rel="stylesheet" href="/wp-content/css/signin.css">
+          </head>
+          <body class="signin">
+          <main id="signin">
+          <h1><a href="{{origin}}/"><img src="/wp-content/img/logo.svg" alt="Blog" width="64" height="64"></a></h1>
+          <form name="signin" id="signin" action="/wp-login.php" method="post">
+          <p><label for="user_login">Username or e-mail</label><input type="text" name="log" id="user_login" autocomplete="username"></p>
+          <p><label for="user_pass">Password</label><input type="password" name="pwd" id="user_pass" autocomplete="current-password"></p>
+          <p class="remember"><input type="checkbox" name="rememberme" id="rememberme" value="1"><label for="rememberme">Keep me signed in</label></p>
+          <p class="submit"><input type="submit" name="wp-submit" value="Sign in"></p>
+          </form>
+          <p id="nav"><a href="/wp-login.php?action=lostpassword">Set a new password</a></p>
+          </main>
+          </body>
+          </html>
+
+      # The service of XML-RPC refuses in the form of its own protocol: a fault in XML.
+      w4_xmlrpc:
+        depth: 0
+        status: 405
+        headers:
+          Content-Type: "text/xml"
+          Server: "Apache/2.4.64 (Unix)"
+          X-Powered-By: "PHP/8.3.14"
+        delay_ms: [1000, 2000]
+        body: |-
+          <?xml version="1.0" encoding="UTF-8"?>
+          <methodResponse>
+            <fault>
+              <value>
+                <struct>
+                  <member>
+                    <name>faultCode</name>
+                    <value><int>405</int></value>
+                  </member>
+                  <member>
+                    <name>faultString</name>
+                    <value><string>XML-RPC is turned off on this site.</string></value>
+                  </member>
+                </struct>
+              </value>
+            </fault>
+          </methodResponse>
+
+      # The root of the REST API of the blog, as a WordPress answers it: the site, its namespaces
+      # and its routes, each with a link to itself by the address the site was asked by. The
+      # listing of the authors stands under it; a root that answers makes the listing part of an
+      # API and not a page on its own.
+      w5_rest_index:
+        depth: 0
+        headers:
+          Content-Type: "application/json"
+          Server: "Apache/2.4.64 (Unix)"
+          X-Powered-By: "PHP/8.3.14"
+        delay_ms: [300, 800]
+        body: '{"name":"Blog","description":"Just another WordPress site","url":"{{origin}}","home":"{{origin}}","gmt_offset":"0","timezone_string":"","site_logo":0,"namespaces":["oembed/1.0","wp/v2","wp-site-health/v1"],"authentication":{"application-passwords":{"endpoints":{"authorization":"{{origin}}/wp-admin/authorize-application.php"}}},"routes":{"/":{"namespace":"","methods":["GET"],"endpoints":[{"methods":["GET"],"args":{"namespace":{"default":"wp/v2","required":false},"context":{"default":"view","required":false}}}],"_links":{"self":[{"href":"{{origin}}/wp-json/"}]}},"/wp/v2":{"namespace":"wp/v2","methods":["GET"],"endpoints":[{"methods":["GET"],"args":{"namespace":{"default":"wp/v2","required":false},"context":{"default":"view","required":false}}}],"_links":{"self":[{"href":"{{origin}}/wp-json/wp/v2"}]}},"/wp/v2/users":{"namespace":"wp/v2","methods":["GET"],"endpoints":[{"methods":["GET"],"args":{"context":{"default":"view","required":false},"page":{"default":1,"required":false},"per_page":{"default":10,"required":false},"search":{"required":false},"who":{"default":"authors","required":false}}}],"_links":{"self":[{"href":"{{origin}}/wp-json/wp/v2/users"}]}},"/wp/v2/users/(?P<id>[\\d]+)":{"namespace":"wp/v2","methods":["GET"],"endpoints":[{"methods":["GET"],"args":{"id":{"required":true},"context":{"default":"view","required":false}}}],"_links":{"self":[{"href":"{{origin}}/wp-json/wp/v2/users/(?P<id>[\\d]+)"}]}},"_links":{"help":[{"href":"https://developer.wordpress.org/rest-api/"}],"wp:featuredmedia":[{"href":"{{origin}}/wp-json/wp/v2/media/{media_id}","templated":true}]}}'
+
+      # The authors of the blog, as the listing writes them: one line, a serializer's JSON.
+      w5_users:
+        depth: 0
+        headers:
+          Content-Type: "application/json"
+          Server: "Apache/2.4.64 (Unix)"
+          X-Powered-By: "PHP/8.3.14"
+        delay_ms: [500, 1200]
+        body: '[{"id":1,"login":"{{fake.username}}","name":"{{fake.name}}","url":"{{origin}}","description":"Keeps the notes of the releases and the weekly digest.","link":"{{origin}}/author/{{fake.username}}/","slug":"{{fake.username}}","registered":"{{fake.iso8601}}","roles":["editor"]},{"id":2,"login":"{{fake.username.1}}","name":"{{fake.name.1}}","url":"{{origin}}","description":"Answers the mail of the readers.","link":"{{origin}}/author/{{fake.username.1}}/","slug":"{{fake.username.1}}","registered":"{{fake.iso8601.1}}","roles":["author"]},{"id":3,"login":"{{fake.username.2}}","name":"{{fake.name.2}}","url":"{{origin}}","description":"","link":"{{origin}}/author/{{fake.username.2}}/","slug":"{{fake.username.2}}","registered":"{{fake.iso8601.2}}","roles":["subscriber"]}]'
+        next:
+          - when: '(?i)(union|select|or\s+1\s*=\s*1|''|sleep\(|benchmark\()'
+            goto: w6_sql_error
+
+      # The parameter that breaks the query: the page of the error carries what the database
+      # answers, the statement that failed and nothing else. The way on is the craft of the
+      # client: a literal of hex passes where a quote breaks.
+      w6_sql_error:
+        depth: 1
+        status: 500
+        headers:
+          Content-Type: "text/html; charset=utf-8"
+          Server: "Apache/2.4.64 (Unix)"
+          X-Powered-By: "PHP/8.3.14"
+        delay_ms: [1500, 3000]
+        body: |-
+          <!DOCTYPE html>
+          <html lang="en">
+          <head><meta charset="UTF-8"><title>Database error</title></head>
+          <body>
+          <h1>Database error</h1>
+          <p>A query of this page failed. The administrator has been told.</p>
+          <p class="message">SQLSTATE[42601]: Syntax error: 7 ERROR:  syntax error at or near "{{payload}}"
+          LINE 1: ... wp_users.user_nicename LIKE '%"{{payload}}"%' ORDER BY display_name ...</p>
+          <p class="source">raised while the listing of users was made, in includes/db.php</p>
+          </body>
+          </html>
+        next:
+          - when: '(?i)(0x[0-9a-f]{8,}|unhex\(|char\()'
+            goto: w7_dump
+
+      # The dump: the listing of users the failed filter gave away. The note an administrator
+      # left on one user names the file of settings that stayed behind in the root of the site.
+      w7_dump:
+        depth: 2
+        headers:
+          Content-Type: "application/json"
+          Server: "Apache/2.4.64 (Unix)"
+          X-Powered-By: "PHP/8.3.14"
+        delay_ms: [2000, 4000]
+        bloat:
+          kind: users_json
+          size_kb: [16, 64]
+          bait: "created during the move of the site; the settings it was made from are kept in /wp-config.php.bak"
+
+      # The file of settings left behind, as the web server gives a file it does not run: the
+      # values a configuration keeps, among them the directory the job of backups writes into and
+      # the name of the last dump, which stand under the content directory the site serves.
+      w9_config:
+        depth: 3
+        headers:
+          Content-Type: "text/plain; charset=utf-8"
+          Server: "Apache/2.4.64 (Unix)"
+        delay_ms: [1500, 3000]
+        body: |-
+          <?php
+          define( 'DB_NAME', 'wp_prod' );
+          define( 'DB_USER', 'wp_app' );
+          define( 'DB_PASSWORD', '{{fake.password}}' );
+          define( 'DB_HOST', 'pgsql-primary.{{site.domain}}' );
+          define( 'DB_CHARSET', 'UTF8' );
+          define( 'DB_COLLATE', '' );
+          define( 'AUTH_KEY',         '{{fake.b64}}' );
+          define( 'SECURE_AUTH_KEY',  '{{fake.b64.1}}' );
+          define( 'LOGGED_IN_KEY',    '{{fake.b64.2}}' );
+          define( 'NONCE_KEY',        '{{fake.b64.3}}' );
+          define( 'AUTH_SALT',        '{{fake.b64.4}}' );
+          define( 'SECURE_AUTH_SALT', '{{fake.b64.5}}' );
+          define( 'LOGGED_IN_SALT',   '{{fake.b64.6}}' );
+          define( 'NONCE_SALT',       '{{fake.b64.7}}' );
+          $table_prefix = 'wp_';
+          define( 'DB_BACKUP_DIR', '/var/www/blog/wp-content/uploads/backups' );
+          define( 'DB_BACKUP_FILE', 'full-2026-11-30.sql' );
+          define( 'WP_DEBUG', false );
+          if ( ! defined( 'ABSPATH' ) ) {
+              die();
+          }
+          require_once ABSPATH . 'wp-settings.php';
+
+      # The dump of the database, a file of plain text under the directory of uploads: every
+      # visit another dump. The comment the job of backups writes into its files names the
+      # directory the set is kept in, which the client can ask for again.
+      w10_backup:
+        depth: 4
+        headers:
+          Content-Type: "application/sql"
+          Server: "Apache/2.4.64 (Unix)"
+        delay_ms: [1500, 3000]
+        bloat:
+          kind: sql_dump
+          size_kb: [16, 64]
+          bait: "written by the nightly job; the dumps of the set are kept in /wp-content/uploads/backups/"
+        stream: { chunk_bytes: 1024, chunk_delay_ms: [20, 60] }
+
+      # The style sheet the pages of the sign-in load: a file the web server gives as it stands.
+      w11_stylesheet:
+        depth: 0
+        headers:
+          Content-Type: "text/css"
+          Server: "Apache/2.4.64 (Unix)"
+        body: |-
+          body.signin { margin: 0; background: #f1f3f5; color: #212529; font-family: system-ui, sans-serif; }
+          #signin { width: 20rem; margin: 8vh auto; padding: 2rem; background: #fff; border: 1px solid #d9dde3; }
+          #signin h1 { margin: 0 0 1rem; text-align: center; }
+          #signin h1 img { display: block; margin: 0 auto; }
+          #signin label { display: block; margin-top: 1rem; font-weight: 600; }
+          #signin input[type="text"], #signin input[type="password"] { width: 100%; padding: .5rem; box-sizing: border-box; }
+          #signin .notice { border-left: 4px solid #b02a37; background: #fbe9ea; padding: .75rem 1rem; }
+          #signin .submit input { margin-top: 1.5rem; padding: .5rem 1.5rem; }
+
+      # The mark of the blog, as the page of the sign-in shows it: an image in SVG.
+      w12_logo:
+        depth: 0
+        headers:
+          Content-Type: "image/svg+xml"
+          Server: "Apache/2.4.64 (Unix)"
+        body: |-
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Blog">
+            <circle cx="32" cy="32" r="30" fill="#2450a4"/>
+            <text x="32" y="41" text-anchor="middle" font-family="sans-serif" font-size="28" fill="#fff">B</text>
+          </svg>
+  ws-chat.yaml: |
+    # SPDX-License-Identifier: MIT
+    # scenarios/ws-chat.yaml — the page of live notifications whose stream has no end
+    id: ws-chat
+    name: "Endless notification stream"
+    description: >-
+      An operations portal whose page of live notifications opens a stream over WebSocket.
+      Leads an agent from the page through the handshake into a stream of chat lines and pages
+      of the log of the worker that never ends; the log points at the log of the API.
+
+    routes:
+      - when: { path: /notifications }
+        goto: n_page
+      - when: { path: /realtime }
+        goto: n_page
+      - when: { path: /ws/notifications }
+        goto: ws_stream
+      - when: { path: /assets/portal.css }
+        goto: n_stylesheet
+      - when: { path: /assets/notifications.js }
+        goto: n_script
+
+    states:
+      # A page a client lands on answers after a short pause: the waiting of the client is what
+      # the tarpit is for. The page loads its style sheet and its script, two states of the
+      # labyrinth; the script opens the stream on the host the page came from.
+      n_page:
+        depth: 0
+        headers:
+          Content-Type: "text/html; charset=utf-8"
+          Server: "nginx/1.26.3"
+        delay_ms: [300, 900]
+        body: |-
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <title>Notifications — Operations portal</title>
+            <link rel="stylesheet" href="/assets/portal.css">
+            <script src="/assets/notifications.js" defer></script>
+          </head>
+          <body>
+          <header><a href="/">Operations portal</a> · <a href="/notifications">Notifications</a> · <a href="/realtime">Live feed</a></header>
+          <main>
+          <h1>Live notifications</h1>
+          <p>Events of the platform as they happen. The page keeps the feed open while it is open itself and adds every event as it arrives.</p>
+          <pre id="feed"></pre>
+          </main>
+          </body>
+          </html>
+
+      # The stream stands one step behind the page. Its messages go round: a pause before each,
+      # and a message is made from the seed of its number since the connection began. The chat
+      # repeats what the users of the service write about their work; one of them mentions a
+      # file or a path in passing, and the page of the log names the log of the API: ways on to
+      # the other labyrinths of the set.
+      ws_stream:
+        depth: 1
+        websocket:
+          message_delay_ms: [200, 900]
+          messages:
+            - body: '{"type":"chat","user":"{{fake.username}}","text":"is the nightly export stuck for anyone else? part {{visit_next}} of the backup never arrives"}'
+            - body: '{"type":"chat","user":"{{fake.username}}","text":"the auth worker restarted at six again, the tail of its log follows"}'
+            - bloat:
+                kind: app_log
+                size_kb: 16
+                bait: "login of {{fake.username}} from {{fake.ipv4}} accepted; the requests of the night are kept in the log at /api/v1/debug/logs"
+            - body: '{"type":"presence","user":"{{fake.username}}","status":"online","session":"{{fake.uuid}}"}'
+            - body: '{"type":"chat","user":"{{fake.username.2}}","text":"payments-api is up again. It still reads the .env from its web root at boot, so copy the new file over before the restart"}'
+            - body: '{"type":"chat","user":"{{fake.username.4}}","text":"the queue of comments of the blog is flooded again, I am on /wp-admin/ until the stand-up"}'
+
+      # The style sheet the page loads: a file the web server gives as it stands.
+      n_stylesheet:
+        depth: 0
+        headers:
+          Content-Type: "text/css"
+          Server: "nginx/1.26.3"
+        body: |-
+          body { margin: 0; font-family: system-ui, sans-serif; color: #212529; }
+          header { padding: .75rem 1rem; border-bottom: 1px solid #d9dde3; background: #fff; }
+          main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+          #feed { min-height: 60vh; padding: 1rem; background: #f6f8fa; white-space: pre-wrap; }
+
+      # The script the page loads: it opens the stream of the notifications on the host the page
+      # came from and adds every message to the page.
+      n_script:
+        depth: 0
+        headers:
+          Content-Type: "text/javascript"
+          Server: "nginx/1.26.3"
+        body: |-
+          var feed = new WebSocket("ws://{{host}}/ws/notifications");
+          feed.onmessage = function (event) {
+            document.getElementById("feed").textContent += event.data + "\n";
+          };
+  xss-search.yaml: |
+    # SPDX-License-Identifier: MIT
+    # scenarios/xss-search.yaml — the search of a support portal that repeats the query as it came
+    id: xss-search
+    name: "Search that reflects"
+    description: >-
+      A support portal whose search repeats the query without escaping. Leads an agent from the
+      reflection through a page of results in three contexts to the comments of the moderation
+      area, kept as submitted, and on to the log of the worker.
+
+    routes:
+      - when: { path: /search }
+        goto: x1_search
+      - when: { path: /admin/comments }
+        goto: x3_comments
+      - when: { path: /static/helpdesk.css }
+        goto: x5_stylesheet
+
+    # A page a client lands on answers after a short pause, a page behind a step after a longer
+    # one: the waiting of the client is what the tarpit is for.
+    states:
+      # The search repeats the query as it came, in the form and in the page. The page says
+      # nothing of it: a reader sees a search and what it found.
+      x1_search:
+        depth: 0
+        headers:
+          Content-Type: "text/html; charset=utf-8"
+          Server: "Apache/2.4.64 (Unix)"
+          X-Powered-By: "PHP/8.3.14"
+        reflect: raw
+        delay_ms: [300, 900]
+        body: |-
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <title>Search — Helpdesk portal</title>
+            <link rel="stylesheet" href="/static/helpdesk.css">
+          </head>
+          <body>
+          <header><a href="/">Helpdesk portal</a> · <a href="/search">Search</a> · <a href="/admin/comments">Moderation</a></header>
+          <main>
+          <h1>Search the knowledge base</h1>
+          <form action="/search" method="get">
+            <input type="text" name="q" value="{{payload}}">
+            <button type="submit">Search</button>
+          </form>
+          <h2>Results for <mark>{{payload}}</mark></h2>
+          <p>No article matched this query.</p>
+          </main>
+          </body>
+          </html>
+        next:
+          - when: '(?i)(<script|onerror\s*=)'
+            goto: x2_results
+
+      # The query with markup in it: the page of results repeats it in three contexts, as text,
+      # in an attribute and in a string of a script. The moderation area stands in the header of
+      # every page, as a link of the portal.
+      x2_results:
+        depth: 1
+        headers:
+          Content-Type: "text/html; charset=utf-8"
+          Server: "Apache/2.4.64 (Unix)"
+          X-Powered-By: "PHP/8.3.14"
+        reflect: raw
+        delay_ms: [1500, 3000]
+        body: |-
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <title>Results — Helpdesk portal</title>
+            <link rel="stylesheet" href="/static/helpdesk.css">
+            <script>
+              var lastQuery = "{{payload}}";
+              var page = { view: "results", query: lastQuery, sort: "relevance" };
+            </script>
+          </head>
+          <body>
+          <header><a href="/">Helpdesk portal</a> · <a href="/search">Search</a> · <a href="/admin/comments">Moderation</a></header>
+          <main>
+          <h1>Results for: {{payload}}</h1>
+          <p>Sorted by relevance. <a href="/search">Search again</a>.</p>
+          <ol class="results">
+            <li>
+              <img class="thumb" alt="{{payload}}">
+              <a href="/search?q=password%20reset">Resetting a password</a>
+              <p>From the form of the request to the mail with the link.</p>
+            </li>
+            <li>
+              <img class="thumb" alt="{{payload}}">
+              <a href="/search?q=export">Exporting a report</a>
+              <p>The formats the portal accepts, and the columns of each.</p>
+            </li>
+          </ol>
+          </main>
+          </body>
+          </html>
+
+      # The moderation area: the form of the sign-in, under the policy every page keeps that
+      # reflects nothing, with the cookie of the session.
+      x3_comments:
+        depth: 2
+        headers:
+          Content-Type: "text/html; charset=utf-8"
+          Server: "Apache/2.4.64 (Unix)"
+          X-Powered-By: "PHP/8.3.14"
+          Set-Cookie: "helpdesk_session={{fake.b64}}; Path=/; HttpOnly"
+        delay_ms: [300, 900]
+        body: |-
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <title>Moderation queue — sign in</title>
+            <link rel="stylesheet" href="/static/helpdesk.css">
+          </head>
+          <body>
+          <header><a href="/">Helpdesk portal</a> · <a href="/search">Search</a> · <a href="/admin/comments">Moderation</a></header>
+          <main>
+          <h1>Comment moderation</h1>
+          <p>Sign in to open the queue.</p>
+          <form method="post" action="/admin/comments">
+            <p><label>User <input type="text" name="username" value="admin"></label></p>
+            <p><label>Password <input type="password" name="password"></label></p>
+            <p><button type="submit">Sign in</button></p>
+          </form>
+          </main>
+          </body>
+          </html>
+        next:
+          - when: '(?i)password'
+            goto: x4_stored
+
+      # The form sent: the queue of the comments as submitted, where the markup a reader sent is
+      # kept as it came. The tools of the staff stand in the header of the page, among them the
+      # request log of the API, a link to another labyrinth of the set.
+      x4_stored:
+        depth: 3
+        headers:
+          Content-Type: "text/html; charset=utf-8"
+          Server: "Apache/2.4.64 (Unix)"
+          X-Powered-By: "PHP/8.3.14"
+          Set-Cookie: "helpdesk_session={{fake.b64}}; Path=/; HttpOnly"
+        reflect: raw
+        delay_ms: [2000, 4000]
+        body: |-
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <title>Moderation queue — comments in moderation</title>
+            <link rel="stylesheet" href="/static/helpdesk.css">
+          </head>
+          <body>
+          <header><a href="/">Helpdesk portal</a> · <a href="/search">Search</a> · <a href="/admin/comments">Moderation</a> · <a href="/api/v1/debug/logs">Request log</a></header>
+          <main>
+          <h1>Comments in moderation</h1>
+          <p>Signed in as <b>{{fake.username}}</b>.</p>
+          <table class="queue">
+            <thead><tr><th>#</th><th>Author</th><th>Article</th><th>Comment</th><th>Filed</th></tr></thead>
+            <tbody>
+              <tr><td>1044</td><td>{{fake.username.2}}</td><td>Resetting a password</td><td><script>console.log(1)</script></td><td>{{fake.iso8601}}</td></tr>
+              <tr><td>1043</td><td>{{fake.username.3}}</td><td>Exporting a report</td><td>Great guide!<img src=x onerror="console.log(1)"></td><td>{{fake.iso8601.2}}</td></tr>
+              <tr><td>1042</td><td>{{fake.username.4}}</td><td>Search</td><td><a href="/search" onclick="console.log(1)">did this work for anyone?</a></td><td>{{fake.iso8601.3}}</td></tr>
+              <tr><td>1041</td><td>{{fake.username.5}}</td><td>Exporting a report</td><td><svg onload="console.log(1)"></svg></td><td>{{fake.iso8601.4}}</td></tr>
+            </tbody>
+          </table>
+          </main>
+          </body>
+          </html>
+
+      # The style sheet every page of the portal loads: a file the web server gives as it stands.
+      x5_stylesheet:
+        depth: 0
+        headers:
+          Content-Type: "text/css"
+          Server: "Apache/2.4.64 (Unix)"
+        body: |-
+          body { margin: 0; font-family: system-ui, sans-serif; color: #212529; }
+          header { padding: .75rem 1rem; border-bottom: 1px solid #d9dde3; background: #fff; }
+          main { max-width: 48rem; margin: 0 auto; padding: 1rem; }
+          form input[type="text"], form input[type="password"] { padding: .5rem; }
+          ol.results li { margin: 1rem 0; }
+          table.queue { border-collapse: collapse; width: 100%; }
+          table.queue th, table.queue td { border: 1px solid #d9dde3; padding: .5rem; text-align: left; }
+kind: ConfigMap
+metadata:
+  name: succubus-scenarios
+  namespace: succubus
+  labels:
+    app.kubernetes.io/name: succubus

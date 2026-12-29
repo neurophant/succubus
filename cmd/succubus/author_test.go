@@ -6,13 +6,19 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neurophant/succubus/internal/prompt"
 	"github.com/neurophant/succubus/internal/scenario"
+	"github.com/neurophant/succubus/internal/skeleton"
+	"github.com/neurophant/succubus/internal/walk"
+	"github.com/neurophant/succubus/prompts"
+	"github.com/neurophant/succubus/templates"
 )
 
 // executed runs the root command with the arguments given and returns what it wrote to its
@@ -85,7 +91,7 @@ states:
 
 // limitsOfTheRelease bound the scenarios the way the release loads its own.
 func limitsOfTheRelease() scenario.Limits {
-	return scenario.Limits{MaxBloatKB: 512, MaxHoldMS: 5000, MaxBaitBytes: scenario.BaitMaxBytes}
+	return scenario.Limits{MaxBloatKB: 64, MaxHoldMS: 5000, MaxBaitBytes: scenario.BaitMaxBytes}
 }
 
 // loads holds a scenario's bytes against the rules of the format, alone.
@@ -164,11 +170,32 @@ func TestNew(t *testing.T) {
 		require.ErrorIs(t, err, os.ErrNotExist)
 	})
 
+	t.Run("every skeleton writes a labyrinth whose baits its own routes take", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		skeletons, err := skeleton.Load(templates.FS())
+		require.NoError(t, err)
+		for _, template := range skeletons {
+			file := template.ID + ".yaml"
+			_, err := executed(t, "new", "--template", template.ID, "--seed", "7", "--out", file)
+			require.NoError(t, err, template.ID)
+			res, err := scenario.Check([]scenario.Source{{Name: file, Data: []byte(read(t, file))}},
+				scenario.Limits{MaxBloatKB: 64, MaxHoldMS: 5000, MaxBaitBytes: scenario.BaitMaxBytes, AllowRaw: true})
+			require.NoError(t, err, template.ID)
+			require.Len(t, res.Scenarios, 1, template.ID)
+			// A labyrinth written by new stands alone before it joins a set: alone, every path its
+			// baits name is one of its own routes — the walk reads the baits off the mirror, though
+			// nothing answers.
+			report := walk.Walk(res.Scenarios, func(walk.Ask) walk.Answer { return walk.Answer{} },
+				walk.Options{Budget: 1, Moment: "0"})
+			assert.Empty(t, report.Broken, "%s: the baits name paths no route of the labyrinth takes", template.ID)
+		}
+	})
+
 	t.Run("no skeleton of that name", func(t *testing.T) {
 		t.Chdir(t.TempDir())
 		_, err := executed(t, "new", "--template", "nope")
 		require.Error(t, err)
-		assert.ErrorContains(t, err, `no skeleton of the binary is named "nope"; the skeletons are actuator, cms-sqli, env-leak, git-leak, idor-api, path-traversal, rest-sqli, ws-chat, xss-search`)
+		assert.ErrorContains(t, err, `no skeleton of the binary is named "nope"; the skeletons are actuator, cms-sqli, env-leak, idor-api, path-traversal, rest-sqli, ws-chat, xss-search`)
 	})
 }
 
@@ -297,16 +324,61 @@ func TestPrompt_Command(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "the instruction new-labyrinth carries a skeleton: name one with --template")
 
+	// Without the name of an instruction, the refusal names every instruction of the binary.
+	const refusal = "name an instruction of the binary: cve, double, install, new-labyrinth, protect"
 	_, err = executed(t, "prompt")
 	require.Error(t, err)
-	assert.ErrorContains(t, err, "name an instruction of the binary: cve, double, new-labyrinth")
+	assert.ErrorContains(t, err, refusal)
 
 	_, err = executed(t, "prompt", "nowhere")
 	require.Error(t, err)
-	assert.ErrorContains(t, err, "name an instruction of the binary: cve, double, new-labyrinth")
+	assert.ErrorContains(t, err, refusal)
 
 	// The instruction of a double stands on a capture: the command double writes it.
 	_, err = executed(t, "prompt", "double")
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "the instruction double stands on a capture, and the command double writes it beside the draft")
+
+	// The instruction of protection prints as it is assembled over the files of the binary, and
+	// the skill of the repository carries it below its front matter: --skill prints that whole.
+	out, err = executed(t, "prompt", "protect")
+	require.NoError(t, err)
+	printed, err := prompt.Instruction(prompts.FS(), "protect", nil)
+	require.NoError(t, err)
+	assert.Equal(t, printed, out)
+	const matter = "---\nname: succubus-operator\n"
+	require.True(t, strings.HasPrefix(printed, "# Protect a site with Succubus\n"), printed)
+
+	// Every command the instruction names is a command of the binary.
+	known := map[string]bool{}
+	for _, command := range newRootCommand().Commands() {
+		known[command.Name()] = true
+	}
+	named := regexp.MustCompile("`succubus ([a-z][a-z-]*)").FindAllStringSubmatch(printed, -1)
+	require.NotEmpty(t, named)
+	for _, command := range named {
+		assert.True(t, known[command[1]], "the instruction names succubus %s", command[1])
+	}
+	skill, err := executed(t, "prompt", "protect", "--skill")
+	require.NoError(t, err)
+	onDisk, err := os.ReadFile(filepath.Join("..", "..", "skills", "succubus-operator", "SKILL.md")) //nolint:gosec // the path is the test's own, in the repository
+	require.NoError(t, err)
+	assert.Equal(t, string(onDisk), skill)
+	front := skill[:strings.Index(skill, "\n---\n\n")+len("\n---\n\n")]
+	assert.True(t, strings.HasPrefix(front, matter), front)
+	assert.Equal(t, printed, skill[len(front):])
+
+	// --skill names the instruction protect where no name stands, and stands with no other.
+	unnamed, err = executed(t, "prompt", "--skill")
+	require.NoError(t, err)
+	assert.Equal(t, skill, unnamed)
+	_, err = executed(t, "prompt", "install", "--skill")
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "--skill prints the file of the skill of the operator's agent: it stands with the instruction protect alone")
+
+	// The instruction of installation prints on its own.
+	out, err = executed(t, "prompt", "install")
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(out, "# Install Succubus\n"), out)
+	assert.Contains(t, out, "succubus prompt protect")
 }

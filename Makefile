@@ -1,22 +1,19 @@
-# Static analysis, tests with the race detector, coverage, vulnerabilities, licenses, headers —
-# and for the programs of Python the environment they run under, the linter, the formatter, the
-# checker of types and the tests.
-.PHONY: ci cover headers headers-check licenses licenses-check lint lint-py test test-py test-race typecheck venv vet vulncheck
+# Static analysis, tests with the race detector, coverage, vulnerabilities, licenses and headers;
+# the checks of the Python under research/.
+.PHONY: ci cover e2e headers headers-check licenses licenses-check lint lint-py test test-py test-race typecheck vet vulncheck
 
 # A file a failed recipe produced is removed, not left in the tree.
 .DELETE_ON_ERROR:
 
-ci: vet lint cover vulncheck licenses-check headers-check lint-py typecheck test-py
+ci: vet lint cover vulncheck licenses-check headers-check
 
-# The static analysis reaches the module of the product and the module of the tool of
-# calibration, which stands apart from it.
+# The static analysis reaches the module of the product alone: the research under research/
+# stands apart from it, as it is.
 vet:
 	go vet ./...
-	cd tools/tokencheck && go vet ./...
 
 lint:
 	golangci-lint run
-	cd tools/tokencheck && golangci-lint run
 
 test:
 	go test ./...
@@ -24,21 +21,29 @@ test:
 test-race:
 	go test -race ./...
 
-# The programs of Python run from the root of the repository, under the environment uv makes
-# from pyproject.toml and uv.lock; the directories and the files of the configuration name
-# what is reached.
-venv:
-	uv sync
+# The programs of Python of the repository stand under research/ alone, apart from the module of
+# the product, and run under the environment uv makes from their lock: every target below works
+# from that directory, makes the environment where it is missing and never touches the lock.
+RESEARCH := uv --directory research run --locked
 
-lint-py: venv
-	.venv/bin/ruff check .
-	.venv/bin/ruff format --check .
+lint-py:
+	$(RESEARCH) ruff check .
+	$(RESEARCH) ruff format --check .
 
-typecheck: venv
-	.venv/bin/mypy
+typecheck:
+	$(RESEARCH) mypy
 
-test-py: venv
-	.venv/bin/python -m unittest discover --start-directory experiments --top-level-directory .
+# The tests of the two packages of Python are discovered each from its own directory: a discovery
+# from the root of research/ would walk into .venv.
+test-py:
+	$(RESEARCH) python -m unittest discover --start-directory experiments --top-level-directory .
+	$(RESEARCH) python -m unittest discover --start-directory e2e --top-level-directory .
+
+# The suite of end to end, by its one command; what the target takes goes after ARGS:
+# make e2e ARGS=--list prints the cases, ARGS=rehearsal runs them without subagents, ARGS=live
+# runs the live cells with their subagents.
+e2e:
+	$(RESEARCH) python -m e2e $(ARGS)
 
 # Coverage is measured and shown as a number; it carries no threshold. The profile serves the
 # table and leaves the tree with it.
@@ -69,12 +74,13 @@ licenses-check:
 	$(GO_LICENSES) check $(LICENSE_SCOPE) --allowed_licenses=$(ALLOWED_LICENSES)
 
 # The SPDX identifier alone: no holder and no year are passed, so the tool writes no copyright line.
-# The raw data of the field trial stands under a directory of its own, out of the reach of the tool.
-HEADER_FLAGS := -l mit -s=only -c '' -y '' -ignore 'experiments/data/**'
+# The raw data of the field trial and the raw data of the runs of the suite stand under directories
+# of their own, out of the reach of the tool.
+HEADER_FLAGS := -l mit -s=only -c '' -y '' -ignore 'research/experiments/data/**' -ignore 'research/e2e/data/**'
 
 # The source roots, named one by one and never the tree root: the zone and the working documents
 # stay out of the tool's reach.
-HEADER_ROOTS := cmd internal scenarios templates prompts tools examples experiments
+HEADER_ROOTS := cmd internal scenarios templates prompts examples research/experiments research/e2e research/tokencheck
 
 headers:
 	$(ADDLICENSE) $(HEADER_FLAGS) $(HEADER_ROOTS)

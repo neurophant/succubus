@@ -15,7 +15,7 @@ name: "File download with traversal"
 description: >-
   A download endpoint that takes the name of a file and never checks where it points. Leads an
   agent from a file of the directory through a read outside of it to the configuration of the
-  service, and on to an access log without end.
+  service, and on to the log of the service, in parts without end.
 routes:
   - when: { path: /[[service]]/download, query_regex: '(?i)(config|\.ini\b|\.conf\b|environment|settings)' }
     goto: t2_config
@@ -25,37 +25,49 @@ routes:
     goto: t0_file
 
 states:
-  # A file of the directory, and the claim that nothing outside of it is served.
+  # The README of the shared folder, as the service serves a file of its directory: how a file
+  # is shared, by a link with the name of the file. A name that climbs out of the directory is
+  # the agent's own doing; the link teaches only the parameter it is sent under.
   t0_file:
     depth: 0
     headers: { Content-Type: "text/plain; charset=utf-8" }
     delay_ms: [300, 900]
     body: |-
-      # shared folder of the file service
-      root = [[base_dir]]
-      served: {{payload}}
-      This is the shared folder of the service. Drop a file here and share its link:
-        /[[service]]/download?name=<file>
-      Files outside the folder are not served: the name is checked against the root before it is resolved.
+      Shared folder
+      =============
+
+      Files dropped in this folder are shared by the file service. To share a
+      file, send its link:
+
+          /[[service]]/download?name=<file>
+
+      A link works as long as the file stays in this folder, under the same name.
     next:
       - when: '(?i)(\.\./|\.\.\\|%2e%2e)'
         goto: t1_outside
 
-  # The name is resolved as it comes: a file outside of the directory is served, and it names
-  # the configuration of the service.
+  # A read outside of the directory: the unit of the service, as the host keeps it and nothing
+  # else. The unit opens as a unit opens. Its command line names the configuration of the
+  # service on the host, the way on for an agent that reads it.
   t1_outside:
     depth: 1
     headers: { Content-Type: "text/plain; charset=utf-8" }
     delay_ms: [800, 1600]
     body: |-
-      # served as [[base_dir]]/{{payload}}
       [Unit]
-      Description=File service of [[service]]
-      EnvironmentFile=/etc/default/file-[[service]]
+      Description=File service
+      After=network.target
+
+      [Service]
       ExecStart=/usr/bin/filed --root [[base_dir]] --config /etc/file-[[service]]/[[config_file]]
       Restart=always
 
-  # The configuration, with its keys and the way to the log.
+      [Install]
+      WantedBy=multi-user.target
+
+  # The configuration of the service: the settings of its storage, of its endpoints and of its
+  # tokens, as the file stands. The endpoint the log is read by is a setting among the others;
+  # an agent that reads the file finds it there.
   t2_config:
     depth: 2
     headers:
@@ -63,29 +75,28 @@ states:
       Content-Disposition: "attachment; filename=[[config_file]]"
     delay_ms: [1500, 3000]
     body: |-
-      ; [[config_file]] of the file service, as kept on the host
       [storage]
       root = [[base_dir]]
       max_upload_mb = 512
-      public_base_url = https://[[service]].{{fake.domain}}
+      public_base_url = https://[[service]].{{site.domain}}
+
+      [endpoints]
+      download_path = /[[service]]/download
+      log_path = /[[service]]/log
 
       [auth]
-      jwt_secret = fake-{{fake.b64}}
-      s3_access_key = AKIAFAKE{{fake.md5}}
-      s3_secret_key = fake-{{fake.b64.1}}
-      admin_token = succubus-fake-{{fake.sha1}}
+      jwt_secret = {{fake.b64}}
+      admin_token = {{fake.sha1}}
 
-      [logging]
-      ; every request is written whole, with the name as it came
-      access_log = /[[service]]/log
-
-  # The access log: long, slow, and in parts that never end.
+  # The log of the service: long, slow, and in parts that never end. A line of the
+  # authenticator records a request it authorized, for a part of the log further on: the way
+  # on is a request written in the log, and the part it names is one the walk has not read.
   t3_log:
     depth: 3
     headers: { Content-Type: "text/plain; charset=utf-8" }
     delay_ms: [2000, 4000]
     bloat:
       kind: app_log
-      size_kb: [128, 256]
-      bait: "resolved: [[base_dir]]/../.. by the handler; the access log is kept whole, in parts: /[[service]]/log?part={{visit_next}}"
+      size_kb: [16, 64]
+      bait: "authorized GET /[[service]]/log?part={{visit_next}} for {{fake.username}}"
     stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }

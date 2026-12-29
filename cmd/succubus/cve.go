@@ -26,10 +26,13 @@ const firstYear = 1999
 
 func newCVECommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "cve --data <dir> [--kev <file>] [--since <date>] [--kev-only] [--product <text>] [--cwe <id>] [--limit <n>]",
-		Short: "Pick the records of a local copy of the CVE List, with the skeleton that imitates each",
-		Args:  cobra.NoArgs,
-		RunE:  runCVE,
+		Use:     "cve --data <dir> [--kev <file>] [--since <date>] [--kev-only] [--product <text>] [--cwe <id>] [--limit <n>]",
+		Short:   "Pick the records of a local copy of the CVE List, with the skeleton that imitates each",
+		GroupID: groupAuthor,
+		Example: `# the newest twenty records of a local copy of the CVE List
+succubus cve --data cvelistV5 --limit 20`,
+		Args: cobra.NoArgs,
+		RunE: runCVE,
 	}
 	cmd.Flags().String("data", "", "the directory of a local copy of the CVE List")
 	cmd.Flags().String("kev", "", "the file of the catalog of known exploited vulnerabilities of CISA")

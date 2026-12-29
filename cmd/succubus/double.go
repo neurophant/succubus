@@ -17,10 +17,13 @@ import (
 
 func newDoubleCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "double --from <capture.har> --id <id> --out <file> --prompt <file> [--host <name>]",
-		Short: "Write the draft of a double of a service from a capture, and the instruction that has a network fill it",
-		Args:  cobra.NoArgs,
-		RunE:  runDouble,
+		Use:     "double --from <capture.har> --id <id> --out <file> --prompt <file> [--host <name>]",
+		Short:   "Write the draft of a double of a service from a capture, and the instruction that has a network fill it",
+		GroupID: groupAuthor,
+		Example: `# the draft of a double and the instruction that has a network fill it
+succubus double --from capture.har --id shop-double --out shop-double.yaml --prompt instruction.md`,
+		Args: cobra.NoArgs,
+		RunE: runDouble,
 	}
 	flags := cmd.Flags()
 	flags.String("from", "", "the file of the capture, in the format HTTP Archive")

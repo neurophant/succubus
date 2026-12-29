@@ -10,10 +10,15 @@ import (
 
 func newServeCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "serve",
-		Short: "Run the tarpit server",
-		Args:  cobra.NoArgs,
-		RunE:  runServe,
+		Use:     "serve",
+		Short:   "Run the tarpit server",
+		GroupID: groupRun,
+		Example: `# the eight samples of the binary, for a demo
+succubus serve --demo
+# the set and the configuration of the working directory
+succubus serve --scenarios scenarios --config config.yaml`,
+		Args: cobra.NoArgs,
+		RunE: runServe,
 	}
 	addServeFlags(cmd)
 	return cmd
@@ -25,12 +30,14 @@ func addServeFlags(cmd *cobra.Command) {
 	flags := cmd.Flags()
 	flags.String("config", defaultConfig, "path to the YAML configuration; a missing file leaves the defaults")
 	flags.String("scenarios", defaultScenarios, "directory with the scenario files")
+	flags.String("language-dir", "", "directory of the lists of words taken by succubus language install; by default the directory of the binary")
 	flags.String("listen", "", "address of the catch-all; overrides listen of the configuration")
 	flags.String("management", "", "address of the listener that reports about the run; overrides management.listen")
 	flags.Uint64("seed", 0, "seed of the run, 0 drawing one at the start; overrides seed of the configuration")
 	flags.Float64("delay-scale", 1, "multiplier of every delay; overrides delay_scale of the configuration")
 	flags.String("log-format", "", "console or json; overrides log.format of the configuration")
 	flags.Bool("dashboard", false, "draw the statistics of the run on the terminal; by default the configuration decides, and only on a terminal")
+	addDemoFlag(cmd)
 }
 
 // runServe loads what the run answers from, opens the journal of the requests the
@@ -41,6 +48,7 @@ func runServe(cmd *cobra.Command, _ []string) error {
 	opts := app.Options{Err: cmd.ErrOrStderr()}
 	opts.ConfigPath, _ = flags.GetString("config")
 	opts.ScenariosDir, _ = flags.GetString("scenarios")
+	opts.LanguageDir, _ = flags.GetString("language-dir")
 	opts.Listen = statedString(cmd, "listen")
 	opts.Management = statedString(cmd, "management")
 	opts.LogFormat = statedString(cmd, "log-format")
@@ -54,6 +62,11 @@ func runServe(cmd *cobra.Command, _ []string) error {
 		scale, _ := flags.GetFloat64("delay-scale")
 		opts.DelayScale = &scale
 	}
+	demo, err := demoOf(cmd)
+	if err != nil {
+		return err
+	}
+	opts.Demo = demo
 
 	standing, err := app.Load(opts)
 	if err != nil {

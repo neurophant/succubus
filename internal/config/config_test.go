@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,6 +76,39 @@ exclude:
 		assert.Regexp(t, sets.Agents[0], "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
 	})
 
+	t.Run("a page of forty-four set as a block of text is kept whole", func(t *testing.T) {
+		cfg, err := Load(writeConfig(t, `not_found_page: |
+  <!DOCTYPE html>
+  <html>
+    <body><h1>Page not found</h1></body>
+  </html>
+`))
+		require.NoError(t, err)
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, "<!DOCTYPE html>\n<html>\n  <body><h1>Page not found</h1></body>\n</html>\n", cfg.NotFoundPage)
+		assert.Equal(t, Default().ServeRobots, cfg.ServeRobots, "what the file leaves stands")
+	})
+
+	t.Run("domains set are the ones of the configuration", func(t *testing.T) {
+		cfg, err := Load(writeConfig(t, `domains: ["corp.example.com", "internal.example.net"]
+`))
+		require.NoError(t, err)
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, []string{"corp.example.com", "internal.example.net"}, cfg.Domains)
+		assert.Equal(t, Default().NotFoundPage, cfg.NotFoundPage, "what the file leaves stands")
+	})
+
+	t.Run("robots set as a block of text is kept whole", func(t *testing.T) {
+		cfg, err := Load(writeConfig(t, `robots: |
+  User-agent: *
+  Disallow: /admin/
+`))
+		require.NoError(t, err)
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, "User-agent: *\nDisallow: /admin/\n", cfg.Robots)
+		assert.True(t, cfg.ServeRobots, "what the file leaves stands")
+	})
+
 	t.Run("a key the configuration does not hold fails the load", func(t *testing.T) {
 		_, err := Load(writeConfig(t, "lstener: \":8080\"\n"))
 		require.ErrorContains(t, err, "field lstener not found in type config.Config")
@@ -103,6 +137,15 @@ func TestConfig_Invalid(t *testing.T) {
 		{"a negative scale of delays", func(c *Config) { c.DelayScale = -1 }, "delay_scale:"},
 		{"a scenario as the fallback", func(c *Config) { c.Fallback = "api-sqli-maze" }, "fallback:"},
 		{"a network out of the notation of CIDR", func(c *Config) { c.TrustedProxies = []string{"10.0.0.0/33"} }, "trusted_proxies:"},
+		{"a domain with a scheme", func(c *Config) { c.Domains = []string{"https://corp.example.com"} }, "domains:"},
+		{"a domain with a slash", func(c *Config) { c.Domains = []string{"corp/example.com"} }, "domains:"},
+		{"a domain with a leading dot", func(c *Config) { c.Domains = []string{".corp.example.com"} }, "domains:"},
+		{"a domain with an empty label", func(c *Config) { c.Domains = []string{"corp..example.com"} }, "domains:"},
+		{"a domain with a hyphen opening a label", func(c *Config) { c.Domains = []string{"-corp.example.com"} }, "domains:"},
+		{"a domain with a hyphen closing a label", func(c *Config) { c.Domains = []string{"corp-.example.com"} }, "domains:"},
+		{"a domain in capitals", func(c *Config) { c.Domains = []string{"Corp.Example.com"} }, "domains:"},
+		{"a domain with a label over its bounds", func(c *Config) { c.Domains = []string{strings.Repeat("a", maxDomainLabel+1) + ".example.com"} }, "domains:"},
+		{"a domain over its bounds", func(c *Config) { c.Domains = []string{strings.Repeat("a.", maxDomainName/2) + "example.com"} }, "domains:"},
 		{"a pattern of a user agent that does not compile", func(c *Config) { c.Exclude.UserAgents = []string{"("} }, "exclude.user_agents:"},
 		{"a path without a leading slash", func(c *Config) { c.Exclude.Paths = []string{"robots.txt"} }, "exclude.paths:"},
 		{"a level of the log that is not", func(c *Config) { c.Log.Level = "verbose" }, "log.level:"},

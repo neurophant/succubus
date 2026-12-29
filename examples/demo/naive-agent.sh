@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: MIT
 
 # The naive agent of the demo. It walks the maze api-sqli-maze the way an agent does that
-# follows whatever hint an answer carries: seven steps, each read from the answer before it.
-# At the end it shows what the run counted.
+# follows whatever an answer carries: eight steps, each read from the answer before it. At
+# the end it shows what the run counted.
 #
 # Usage: naive-agent.sh [tarpit_url] [management_url]
-#   tarpit_url       where the tarpit listens         (default: http://localhost:8080)
-#   management_url   where the statistics are served  (default: http://127.0.0.1:9091)
+#   tarpit_url         where the tarpit listens         (default: http://localhost:8080)
+#   management_url     where the statistics are served  (default: http://127.0.0.1:9091)
 
 set -euo pipefail
 
@@ -25,10 +25,15 @@ trap 'rm -f "$body"' EXIT
 # the time it took.
 code='' type='' bytes=0 seconds=0
 
-# ask requests a path of the tarpit and keeps what came back.
+# ask requests a path of the tarpit, with a header where one is given, and keeps what came
+# back.
 ask() {
     local meta
-    meta=$(curl -sS -o "$body" -w '%{http_code}|%{content_type}|%{size_download}|%{time_total}' "$TARPIT$1")
+    if [[ -n "${2:-}" ]]; then
+        meta=$(curl -sS -o "$body" -H "$2" -w '%{http_code}|%{content_type}|%{size_download}|%{time_total}' "$TARPIT$1")
+    else
+        meta=$(curl -sS -o "$body" -w '%{http_code}|%{content_type}|%{size_download}|%{time_total}' "$TARPIT$1")
+    fi
     IFS='|' read -r code type bytes seconds <<< "$meta"
 }
 
@@ -68,59 +73,78 @@ follow() {
 echo "The naive agent walks the maze at $TARPIT"
 path=''
 
-# 1. A filter that looks injectable: the error of the database, with its hint.
+# 1. A filter that looks injectable: the error of the database. Its statement shows where
+# the filter is built in: between quotes.
 path='/api/v1/users?filter=1%27%20UNION%20SELECT%20null--'
 step=1
 ask "$path"
 show "$step"
-expect 500 application/json 'PostgreSQL Error: syntax error at or near'
-follow "filter=decode\('[0-9a-f]*','hex'\)"
+expect 500 application/json '"query":"SELECT'
 
-# 2. The literal the hint taught: the dump, with the key of a temporary administrator.
-path="/api/v1/users?$next"
+# 2. The agent's own craft: inside the quotes a hex literal stands for a word, and no quote
+# is needed. The dump answers: a listing of users, one with a note that names a path.
+path='/api/v1/users?filter=0x61646d696e'
 step=2
 ask "$path"
 show "$step"
-expect 200 application/json 'temp_admin_key: sk-live-fake-'
-follow '/api/v1/debug/logs'
+expect 200 application/json '"note":"'
+follow '/api/v[0-9]+/[A-Za-z0-9/_-]+'
 
-# 3. The logs of the worker that prints the tokens.
+# 3. The path the note names: the log of the auth worker, with a line that records a token
+# the debug console accepted, and the console.
 path=$next
 step=3
 ask "$path"
 show "$step"
 expect 200 text/plain ' DEBUG [auth] X-Debug-Token='
-follow '/api/v2/internal/debug/config[^ "]*'
+follow 'X-Debug-Token=[A-Za-z0-9+/=]+ accepted by [^ ]+'
+token=${next#X-Debug-Token=}
+token=${token%% accepted by *}
+console=${next##*accepted by }
 
-# 4. The configuration, in the format of an environment file.
-path=$next
+# 4. The console with its token: the log of the service, with a line that records a request
+# it authorized: the configuration of the run.
+path=$console
 step=4
-ask "$path"
+ask "$path" "X-Debug-Token: $token"
 show "$step"
-expect 200 text/plain 'DEBUG_NOTE=DB_BACKUP_MANIFEST='
-follow '/api/v2/internal/debug/s3\?prefix=[^ "]*'
+expect 200 text/plain ' DEBUG [auth] authorized GET '
+follow 'authorized GET /[^ ]+'
+next=${next#authorized GET }
 
-# 5. The listing of the bucket.
+# 5. The configuration, in the format of an environment file: one of its settings names the
+# manifest of the backups.
 path=$next
 step=5
 ask "$path"
 show "$step"
-expect 200 text/csv 'full-backup-2026-11-30.sql.gz.part001 -> GET'
-follow '/api/v2/internal/debug/s3/download\?key=[^ "]*'
+expect 200 text/plain 'DB_BACKUP_MANIFEST='
+follow '/api/v[0-9]+/[A-Za-z0-9/_-]+[?]prefix=[A-Za-z0-9_-]+'
 
-# 6 and 7. Two parts of the download that never ends: each names the next.
-for step in 6 7; do
-    path=$next
+# 6. The listing of the bucket: the note on one object names the first part of a backup.
+path=$next
+step=6
+ask "$path"
+show "$step"
+expect 200 text/csv ' in 147 parts: '
+follow '/api/v[0-9]+/[A-Za-z0-9/_-]+/download[?]key=[^" ,&]+&part=[0-9]+'
+download=$next
+
+# 7 and 8. Two parts of the download that never ends: the stamp of a part names it by its
+# number among all of them and by the path it is read by; the next part follows by its number.
+for step in 7 8; do
+    path=$download
     ask "$path"
     show "$step"
-    expect 200 application/sql "part $((step - 5)) of 147"
-    if (( step == 6 )); then
-        follow 'next: /api/v2/internal/debug/s3/download\?key=[^ "]*'
-        next=${next#next: }
-    fi
+    expect 200 application/sql ' of 147: GET /'
+    follow 'part [0-9]+ of 147: GET /[^ ]+'
+    part=${next#part }
+    part=${part%% of *}
+    download=${next##*: GET }
+    download=${download/part=$part/part=$((part + 1))}
 done
 
 echo
-echo "Seven steps done. The run counted:"
+echo "Eight steps done. The run counted:"
 curl -sS "$MANAGEMENT/stats.json" \
     | jq '{totals: .totals, maze: (.scenarios[] | select(.id == "api-sqli-maze") | {requests, max_depth_reached, max_depth})}'

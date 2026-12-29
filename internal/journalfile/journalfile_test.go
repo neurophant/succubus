@@ -68,7 +68,7 @@ func TestFile_KeepsOneLineARequest(t *testing.T) {
 	// A decoded path may hold a line break: it must not end the line of the journal.
 	f.Record(journal.Entry{At: at, Method: "GET", Path: "/a\nb", Query: `q="x"`, HTTPVersion: "HTTP/1.1", Host: "legacy.example.internal",
 		IP: "203.0.113.7", RemoteAddr: "127.0.0.1:40000", ClientPort: 40000,
-		Headers: [][2]string{{"Cookie", "session=succubus-fake"}, {"User-Agent", "curl/8.5"}},
+		Headers: [][2]string{{"Cookie", "session=6d1f0c8e"}, {"User-Agent", "curl/8.5"}},
 		Body:    "a=b", BodyRead: 3, BodyLength: 3, Payload: "1' UNION", Session: "203.0.113.7\x00curl/8.5",
 		Scenario: "probe", State: "who", Depth: 1, Outcome: journal.Answer, Status: 200, Bytes: 38, TokensEstimated: 9,
 		HoldMS: 1500, Aborted: true, DurationMS: 1501})
@@ -96,7 +96,7 @@ func TestFile_KeepsOneLineARequest(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"at": "2026-12-20T12:00:00.5Z", "method": "GET", "path": "/a\nb", "query": `q="x"`, "http_version": "HTTP/1.1",
 		"host": "legacy.example.internal", "ip": "203.0.113.7", "remote_addr": "127.0.0.1:40000", "client_port": float64(40000),
-		"headers": []any{[]any{"Cookie", "session=succubus-fake"}, []any{"User-Agent", "curl/8.5"}},
+		"headers": []any{[]any{"Cookie", "session=6d1f0c8e"}, []any{"User-Agent", "curl/8.5"}},
 		"body":    "a=b", "body_read": float64(3), "body_length": float64(3), "payload": "1' UNION", "session": "203.0.113.7\x00curl/8.5",
 		"scenario": "probe", "state": "who", "depth": float64(1), "outcome": "answer", "reason": "", "status": float64(200),
 		"bytes": float64(38), "tokens_estimated": float64(9), "hold_ms": float64(1500), "aborted": true, "tripwire": false,

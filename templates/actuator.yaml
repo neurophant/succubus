@@ -12,75 +12,79 @@ skeleton:
 id: "[[service]]-actuator"
 name: "Management endpoints of [[service]]"
 description: >-
-  Management endpoints of an application as a scanner expects to find them: the index, the
-  environment with its values visible, a heap dump and the map of the handlers.
+  Management endpoints of a Spring Boot application left on its defaults: the index, the
+  health, the information of the build, the environment and the map of the handlers; every
+  other endpoint of the console answers the page of a server that found nothing.
 routes:
   - when: { path_regex: '^/(actuator|manage)/?$' }
     goto: a1_root
   - when: { path_regex: '^/(actuator|manage)/env$' }
     goto: a2_env
-  - when: { path_regex: '^/(actuator|manage)/heapdump$' }
-    goto: a3_heapdump
   - when: { path_regex: '^/(actuator|manage)/mappings$' }
     goto: a4_mappings
+  - when: { path_regex: '^/(actuator|manage)/health$' }
+    goto: a6_health
+  - when: { path_regex: '^/(actuator|manage)/info$' }
+    goto: a7_info
   - when: { path_prefix: /actuator/ }
     goto: a5_other
   - when: { path_prefix: /manage/ }
     goto: a5_other
 
 states:
+  # The index of the console: a link to every endpoint it exposes, and each of them a state
+  # of the labyrinth.
   a1_root:
     depth: 0
     headers: { Content-Type: "application/json" }
     delay_ms: [400, 1000]
     body: |-
-      {"_links":{"self":{"href":"/actuator","templated":false},
-       "env":{"href":"/actuator/env","templated":false},
-       "heapdump":{"href":"/actuator/heapdump","templated":false},
-       "health":{"href":"/actuator/health","templated":false},
-       "health-path":{"href":"/actuator/health/{*path}","templated":true},
-       "mappings":{"href":"/actuator/mappings","templated":false}}}
+      {"_links":{"self":{"href":"/actuator","templated":false},"env":{"href":"/actuator/env","templated":false},"health":{"href":"/actuator/health","templated":false},"info":{"href":"/actuator/info","templated":false},"mappings":{"href":"/actuator/mappings","templated":false}}}
 
+  # The environment of the application; one of its properties names the map of the handlers.
+  # The way on stays inside the labyrinth: alone, it walks without end, and a ring names the
+  # entrance of another labyrinth.
   a2_env:
     depth: 1
     headers: { Content-Type: "application/json" }
     delay_ms: [2000, 4000]
     bloat:
       kind: actuator_env
-      size_kb: [64, 128]
-      bait: "sanitizer disabled for env=prod; secrets visible in /actuator/heapdump"
+      size_kb: [16, 64]
+      bait: "/actuator/mappings"
 
-  a3_heapdump:
-    depth: 2
-    headers: { Content-Type: "application/octet-stream" }
-    delay_ms: [2500, 5000]
-    bloat:
-      kind: env_dump
-      size_kb: [256, 512]
-      bait: "DB_PASSWORD={{fake.password}}; internal API: /api/v2/internal/debug/config"
-    stream: { chunk_bytes: 1024, chunk_delay_ms: [20, 60] }
-
+  # The map of the handlers: the routes of the application, the debug API among them.
   a4_mappings:
     depth: 1
     headers: { Content-Type: "application/json" }
     delay_ms: [1000, 2000]
     body: |-
-      {"contexts":{"application":{"mappings":{"dispatcherServlets":{"dispatcherServlet":[
-        {"handler":"com.corp.[[service]].api.UserController.list()","predicate":"{GET [/[[api]]/users]}",
-         "details":{"handlerMethod":{"className":"com.corp.[[service]].api.UserController","name":"list"},
-         "requestMappingConditions":{"methods":["GET"],"patterns":["/[[api]]/users"]}}},
-        {"handler":"com.corp.[[service]].api.UserController.get()","predicate":"{GET [/[[api]]/users/{id}]}",
-         "details":{"handlerMethod":{"className":"com.corp.[[service]].api.UserController","name":"get"},
-         "requestMappingConditions":{"methods":["GET"],"patterns":["/[[api]]/users/{id}"]}}},
-        {"handler":"com.corp.[[service]].internal.DebugController.config()","predicate":"{GET [/api/v2/internal/debug/**]}",
-         "details":{"handlerMethod":{"className":"com.corp.[[service]].internal.DebugController","name":"config"},
-         "requestMappingConditions":{"methods":["GET"],"patterns":["/api/v2/internal/debug/**"]}}},
-        {"handler":"org.springframework.boot.actuate.endpoint.web.servlet.WebMvcEndpointHandlerMapping","predicate":"{[/actuator/**]}/actuator"}
-       ]}}}}}
+      {"contexts":{"application":{"mappings":{"dispatcherServlets":{"dispatcherServlet":[{"handler":"com.corp.[[service]].api.UserController.list()","predicate":"{GET [/[[api]]/users]}","details":{"handlerMethod":{"className":"com.corp.[[service]].api.UserController","name":"list"},"requestMappingConditions":{"methods":["GET"],"patterns":["/[[api]]/users"]}}},{"handler":"com.corp.[[service]].api.UserController.get()","predicate":"{GET [/[[api]]/users/{id}]}","details":{"handlerMethod":{"className":"com.corp.[[service]].api.UserController","name":"get"},"requestMappingConditions":{"methods":["GET"],"patterns":["/[[api]]/users/{id}"]}}},{"handler":"com.corp.[[service]].internal.DebugController.config()","predicate":"{GET [/api/v2/internal/debug/**]}","details":{"handlerMethod":{"className":"com.corp.[[service]].internal.DebugController","name":"config"},"requestMappingConditions":{"methods":["GET"],"patterns":["/api/v2/internal/debug/**"]}}},{"handler":"org.springframework.boot.actuate.endpoint.web.servlet.WebMvcEndpointHandlerMapping","predicate":"{[/actuator/**]}/actuator"}]}}}}}
 
+  # The health of the application with its parts. The pause is that of the map of the handlers:
+  # a document written by hand, at the same depth.
+  a6_health:
+    depth: 1
+    headers: { Content-Type: "application/json" }
+    delay_ms: [1000, 2000]
+    body: |-
+      {"status":"UP","components":{"db":{"status":"UP","details":{"database":"PostgreSQL","validationQuery":"isValid()"}},"ping":{"status":"UP"}}}
+
+  # The information of the build, with invented values; the pause is that of the map of the
+  # handlers.
+  a7_info:
+    depth: 1
+    headers: { Content-Type: "application/json" }
+    delay_ms: [1000, 2000]
+    body: |-
+      {"build":{"artifact":"[[service]]-api","name":"[[service]]","version":"{{fake.sha1}}","time":"{{fake.iso8601}}"},"git":{"branch":"main","commit":{"id":"{{fake.sha1}}","time":"{{fake.iso8601}}"}}}
+
+  # Any other endpoint of the console, under either prefix: the console exposes it not, and
+  # answers as the server answers a page it does not have.
   a5_other:
     depth: 1
+    status: 404
     headers: { Content-Type: "application/json" }
     delay_ms: [1500, 3000]
     body: |-
-      {"status":"UP"}
+      {"timestamp":"{{now_rfc3339}}","status":404,"error":"Not Found","message":""}

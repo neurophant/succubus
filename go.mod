@@ -1,11 +1,13 @@
 module github.com/neurophant/succubus
 
-// The lowest Go version the Prometheus client accepts: its own go.mod at v1.25.0 states it.
-go 1.26.0
+// The lowest Go that carries the standard package uuid in its API — the file api/go1.27.txt of
+// the installation names it — at the earliest patch whose standard library carries none of the
+// vulnerabilities govulncheck names in the code of the tarpit: the patches before it linked
+// them into the binary. A toolchain older than this line refuses the module.
+go 1.27.5
 
 require (
 	github.com/coder/websocket v1.8.17
-	github.com/jaswdr/faker/v2 v2.10.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.9

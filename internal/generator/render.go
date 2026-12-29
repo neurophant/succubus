@@ -28,13 +28,16 @@ const requestIDWidth = 16
 // RenderInput names the facts of one response that its templates are rendered from.
 type RenderInput struct {
 	Seed       uint64    // the seed every random value of the response derives from
+	SiteSeed   uint64    // the seed of the names of the labyrinth: the same in every answer of the labyrinth
 	Now        time.Time // the moment of the response
 	Host       string    // the host the request was sent to
+	Scheme     string    // http, or https when the site was asked so
 	RemoteAddr string    // the address the request came from
 	Payload    string    // the attacker's input, as extracted from the request
 	Visit      int       // the number of this visit of the state
 	VisitNext  int       // the number of the next visit
 	Raw        bool      // the payload is repeated as the client sent it, escaped for no type of content
+	Domains    []string  // the domains the invented hosts of the response stand under
 }
 
 // placeholder matches a placeholder of a template and captures its name.
@@ -46,10 +49,12 @@ var independent = regexp.MustCompile(`\.\d+$`)
 // Renderer renders the templates of one response — the values of its headers and its
 // body — from the facts and the seed of the response. A name keeps one value across all
 // of them, and every random value is a function of the seed, so the same seed renders the
-// same bytes.
+// same bytes. The names of the labyrinth, under "site.", are drawn from the seed of the
+// labyrinth: the same in every answer of it.
 type Renderer struct {
 	in    RenderInput
 	fake  Fake
+	site  siteNames
 	base  string // the attacker's input, cut and without control characters
 	value map[string]string
 }
@@ -58,7 +63,8 @@ type Renderer struct {
 func NewRenderer(in RenderInput) *Renderer {
 	return &Renderer{
 		in:    in,
-		fake:  NewFake(in.Seed, in.Now),
+		fake:  NewFake(in.Seed, in.Now, in.Domains),
+		site:  newSiteNames(in.SiteSeed, in.Now, in.Domains),
 		base:  Sanitize(in.Payload),
 		value: map[string]string{},
 	}
@@ -94,7 +100,7 @@ func (r *Renderer) valueOf(name, contentType string) (string, error) {
 	if value, kept := r.value[name]; kept {
 		return value, nil
 	}
-	value, err := r.draw(bare)
+	value, err := r.draw(name)
 	if err != nil {
 		return "", err
 	}
@@ -103,38 +109,53 @@ func (r *Renderer) valueOf(name, contentType string) (string, error) {
 }
 
 // values are the values a placeholder asks for by its own name, each drawn from the
-// renderer; the fake values come under "fake.".
+// renderer; the fake values come under "fake.", and an address among them — a login of the
+// response at the domain of the labyrinth.
 var values = map[string]func(*Renderer) string{
 	"request_id":  func(r *Renderer) string { return fmt.Sprintf("%0*x", requestIDWidth, r.fake.Word()) },
 	"host":        func(r *Renderer) string { return r.in.Host },
+	"origin":      func(r *Renderer) string { return r.in.Scheme + "://" + r.in.Host },
 	"remote_addr": func(r *Renderer) string { return r.in.RemoteAddr },
 	"now_rfc3339": func(r *Renderer) string { return r.in.Now.UTC().Format(time.RFC3339) },
 	"now_unix":    func(r *Renderer) string { return strconv.FormatInt(r.in.Now.Unix(), 10) },
 	"visit":       func(r *Renderer) string { return strconv.Itoa(r.in.Visit) },
 	"visit_next":  func(r *Renderer) string { return strconv.Itoa(r.in.VisitNext) },
+	"fake." + addressKind: func(r *Renderer) string {
+		domain, _ := r.site.Value("site.domain")
+		return r.fake.Username() + "@" + domain
+	},
 }
 
 // PlaceholderNames returns every name a placeholder can carry: the payload, the values
-// of a response and each fake value under its kind.
+// of a response, each fake value under "fake." and each name of a labyrinth under "site.".
 func PlaceholderNames() []string {
 	names := []string{"payload"}
 	for name := range values {
 		names = append(names, name)
 	}
 	for kind := range fakeKinds {
-		names = append(names, "fake."+kind)
+		names = append(names, "fake."+kind, "site."+kind)
 	}
+	names = append(names, "site."+addressKind)
 	slices.Sort(names)
 	return names
 }
 
-// draw returns the value of a name without its suffix.
+// draw returns the value of a name. The values of a response and the fake values are drawn
+// by the name without its suffix; a name of the labyrinth is drawn by its whole name, so that
+// its suffix makes it a name of its own.
 func (r *Renderer) draw(name string) (string, error) {
-	if value, known := values[name]; known {
+	bare := independent.ReplaceAllString(name, "")
+	if value, known := values[bare]; known {
 		return value(r), nil
 	}
-	if kind, isFake := strings.CutPrefix(name, "fake."); isFake {
+	if kind, isFake := strings.CutPrefix(bare, "fake."); isFake {
 		if value, known := r.fake.Value(kind); known {
+			return value, nil
+		}
+	}
+	if strings.HasPrefix(name, "site.") {
+		if value, known := r.site.Value(name); known {
 			return value, nil
 		}
 	}

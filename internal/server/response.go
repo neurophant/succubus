@@ -23,8 +23,9 @@ import (
 // none, of robots.txt and of the health of the run.
 const plainText = "text/plain; charset=utf-8"
 
-// contentPolicy is what an answer in HTML allows its client to run: nothing of it.
-const contentPolicy = "default-src 'none'"
+// contentPolicy is what an answer in HTML allows its client to run: a script of the page's
+// own origin alone.
+const contentPolicy = "script-src 'self'"
 
 // errNoBudget says that no memory was set aside for a body in the time a body waits.
 var errNoBudget = errors.New("no memory for the body in the time a body waits")
@@ -37,7 +38,7 @@ var errNoBudget = errors.New("no memory for the body in the time a body waits")
 func (s *set) build(r *http.Request, req *scenario.Request, ip string, step *engine.Step, now time.Time) (*tarpit.Response, tokens.Kind, func(), error) {
 	state := step.State
 	raw := state.Reflect == scenario.Raw
-	in := facts(r, req, ip, step, step.Seed, now)
+	in := s.facts(r, req, ip, step, step.Seed, now)
 	in.Raw = raw
 	renderer := generator.NewRenderer(in)
 
@@ -60,10 +61,10 @@ func (s *set) build(r *http.Request, req *scenario.Request, ip string, step *eng
 		header.Set(name, string(rendered))
 	}
 	header.Set("Content-Type", contentType)
-	hygiene(header, contentType)
+	policy(header, contentType)
 	if raw {
 		// A state that reflects the payload raw answers without a policy of content: the
-		// scenario asked for a page that lets its scripts run. Sniffing stays off.
+		// scenario asked for a page that lets its scripts run.
 		header.Del("Content-Security-Policy")
 	}
 
@@ -71,7 +72,7 @@ func (s *set) build(r *http.Request, req *scenario.Request, ip string, step *eng
 	var body []byte
 	switch {
 	case state.Bloat != nil:
-		br, err := documentRequest(renderer, state.Bloat, step.Seed, now, req.Path)
+		br, err := documentRequest(in, renderer, state.Bloat, step.Seed, step.Visit)
 		if err != nil {
 			return nil, 0, nil, err
 		}
@@ -95,25 +96,32 @@ func (s *set) build(r *http.Request, req *scenario.Request, ip string, step *eng
 }
 
 // facts is what one response of a step is rendered from — an answer of its state, or a
-// message of its stream: the host the request was sent to, the address it came from, the
-// payload as the guard that matched extracted it and the number of the visit — from the seed
-// and the moment given.
-func facts(r *http.Request, req *scenario.Request, ip string, step *engine.Step, seed uint64, now time.Time) generator.RenderInput {
+// message of its stream: the host and the scheme the request was sent by, the address it
+// came from, the
+// payload as the guard that matched extracted it, the number of the visit, the domains the
+// invented hosts stand under and the seed of the names of the labyrinth — from the seed and
+// the moment given.
+func (s *set) facts(r *http.Request, req *scenario.Request, ip string, step *engine.Step, seed uint64, now time.Time) generator.RenderInput {
 	return generator.RenderInput{
 		Seed:       seed,
+		SiteSeed:   step.SiteSeed,
 		Now:        now,
 		Host:       r.Host,
+		Scheme:     scheme(r, s.trusted),
 		RemoteAddr: ip,
 		Payload:    scenario.Payload(step.Guard, req),
 		Visit:      step.Visit,
 		VisitNext:  step.VisitNext,
+		Domains:    s.domains,
 	}
 }
 
 // documentRequest returns what the generator needs to make the document of a bloat: its
-// sort, its size, its seed and its moment, with the bait rendered. A loose object is asked
-// for by the name the path gives.
-func documentRequest(renderer *generator.Renderer, bloat *scenario.Bloat, seed uint64, now time.Time, path string) (generator.BloatRequest, error) {
+// sort, its size, its seeds — the one of the answer and the one of the names of its
+// labyrinth — its number as a part of what the labyrinth serves, its moment and the domains
+// of its invented hosts, taken from the facts of the answer, with the bait rendered by the
+// renderer of the answer.
+func documentRequest(in generator.RenderInput, renderer *generator.Renderer, bloat *scenario.Bloat, seed uint64, part int) (generator.BloatRequest, error) {
 	bait, err := renderer.Render("", bloat.Bait)
 	if err != nil {
 		return generator.BloatRequest{}, err
@@ -122,16 +130,15 @@ func documentRequest(renderer *generator.Renderer, bloat *scenario.Bloat, seed u
 		return generator.BloatRequest{}, fmt.Errorf("the bait renders to %d bytes, over the %d the format allows", len(bait), scenario.BaitMaxBytes)
 	}
 	br := generator.BloatRequest{
-		Kind:  bloat.Kind,
-		MinKB: bloat.SizeKB.Min,
-		MaxKB: bloat.SizeKB.Max,
-		Seed:  seed,
-		Now:   now,
-		Bait:  string(bait),
-	}
-	if bloat.Kind == "git_object" {
-		br.Hash = objectName(path)
-		br.Seed = engine.Seed(seed, br.Hash)
+		Kind:     bloat.Kind,
+		MinKB:    bloat.SizeKB.Min,
+		MaxKB:    bloat.SizeKB.Max,
+		Seed:     seed,
+		SiteSeed: in.SiteSeed,
+		Now:      in.Now,
+		Part:     part,
+		Bait:     string(bait),
+		Domains:  in.Domains,
 	}
 	return br, nil
 }
@@ -182,20 +189,11 @@ func window(rangeMS scenario.Range) tarpit.Window {
 	}
 }
 
-// objectName returns the name a path asks a loose object of a repository by: the two last
-// segments of the path, the way a repository stores the digest of an object.
-func objectName(path string) string {
-	segments := strings.Split(strings.Trim(path, "/"), "/")
-	if len(segments) < 2 {
-		return segments[0]
-	}
-	return segments[len(segments)-2] + segments[len(segments)-1]
-}
-
-// hygiene sets what every answer carries so a client takes it for what it is: no sniffing
-// of the type, and for HTML a policy that lets nothing of it run.
-func hygiene(header http.Header, contentType string) {
-	header.Set("X-Content-Type-Options", "nosniff")
+// policy sets the policy of an answer in HTML: one that lets a script of the page's own
+// origin alone run. An answer carries no header of the tarpit's own beside it: the type of
+// its content and the headers its state names, as a client expects them from the service
+// the state stands for.
+func policy(header http.Header, contentType string) {
 	if strings.HasPrefix(contentType, "text/html") {
 		header.Set("Content-Security-Policy", contentPolicy)
 	}

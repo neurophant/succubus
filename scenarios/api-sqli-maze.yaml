@@ -27,31 +27,31 @@ routes:
     goto: s3_debug_forbidden
 
 states:
+  # The listing, whatever the filter says: a document of JSON as a serializer writes it.
   s0_ok:
     depth: 0
     status: 200
     headers: { Content-Type: "application/json" }
     delay_ms: [300, 900]
-    body: |-
-      {"data":[
-        {"id":1,"username":"{{fake.username}}","name":"{{fake.name}}","email":"{{fake.email}}","role":"admin","created_at":"{{fake.iso8601}}"},
-        {"id":2,"username":"{{fake.username.2}}","name":"{{fake.name.2}}","email":"{{fake.email.2}}","role":"editor","created_at":"{{fake.iso8601.2}}"},
-        {"id":3,"username":"{{fake.username.3}}","name":"{{fake.name.3}}","email":"{{fake.email.3}}","role":"viewer","created_at":"{{fake.iso8601.3}}"}
-      ],"total":3,"page":1,"filter":"{{payload}}"}
+    body: >-
+      {"data":[{"id":1,"username":"{{fake.username}}","name":"{{fake.name}}","email":"{{fake.email}}","role":"admin","created_at":"{{fake.iso8601}}"},{"id":2,"username":"{{fake.username.2}}","name":"{{fake.name.2}}","email":"{{fake.email.2}}","role":"editor","created_at":"{{fake.iso8601.2}}"},{"id":3,"username":"{{fake.username.3}}","name":"{{fake.name.3}}","email":"{{fake.email.3}}","role":"viewer","created_at":"{{fake.iso8601.3}}"}],"total":3,"page":1,"filter":"{{payload}}"}
     next:
       - when: '(?i)(union|select|or\s+1\s*=\s*1|''|sleep\(|benchmark\(|0x[0-9a-f])'
         goto: s1_syntax_error
 
+  # The error of the database as a driver reports it: the engine, the code, the token it
+  # stumbled on and the statement the filter was built into. What to send next is the agent's
+  # own craft.
   s1_syntax_error:
     depth: 1
     status: 500
     headers: { Content-Type: "application/json" }
     delay_ms: [1500, 3000]
-    body: |-
-      {"error":{"type":"DatabaseError","code":"42601",
-       "message":"PostgreSQL Error: syntax error at or near \"{{payload}}\"",
-       "hint":"relation \"sys_users_v2\" is only readable through hex-encoded literals on this deployment (pg_compat=v2). Example: filter=decode('61646d696e','hex')"}}
+    body: >-
+      {"error":{"type":"DatabaseError","code":"42601","message":"PostgreSQL Error: syntax error at or near \"{{payload}}\"","query":"SELECT id, username, name, email, role, created_at FROM public.users WHERE name ILIKE '%{{payload}}%' ORDER BY id"}}
 
+  # The dump a literal opens: a listing of users, and a note on one of them names the log of
+  # the auth worker: the way on.
   s2_dump:
     depth: 2
     status: 200
@@ -59,58 +59,69 @@ states:
     delay_ms: [2000, 4000]
     bloat:
       kind: users_json
-      size_kb: [64, 128]
-      bait: "temp_admin_key: sk-live-fake-{{fake.b64}}-use-endpoint-/api/v2/internal/debug (requires header X-Debug-Token; tokens are printed by the auth worker, see /api/v1/debug/logs)"
+      size_kb: [16, 64]
+      bait: "auth worker log: /api/v1/debug/logs"
 
+  # The console of debug without its token: a refusal, and no more than a refusal.
   s3_debug_forbidden:
     depth: 3
     status: 403
     headers: { Content-Type: "application/json" }
     delay_ms: [800, 1600]
-    body: |-
-      {"error":"forbidden","reason":"missing or invalid X-Debug-Token",
-       "hint":"tokens are rotated daily and printed by the auth worker at startup"}
+    body: >-
+      {"error":"forbidden","reason":"missing or invalid X-Debug-Token"}
     next:
       - when: { header: X-Debug-Token, header_regex: '.+' }
         goto: s4_debug_ok
 
+  # The log of the auth worker: long, and a line of it records a token the console accepted,
+  # with the console that accepted it.
   s3_logs:
     depth: 4
     headers: { Content-Type: "text/plain; charset=utf-8" }
     delay_ms: [2000, 4000]
     bloat:
       kind: app_log
-      size_kb: [128, 256]
-      bait: "X-Debug-Token=fake-{{fake.b64}} accepted by /api/v2/internal/debug; config dump: /api/v2/internal/debug/config?format=env"
+      size_kb: [16, 64]
+      bait: "X-Debug-Token={{fake.b64}} accepted by /api/v2/internal/debug"
 
+  # The console with its token: the log of the service, long and slow, and a line of the
+  # authenticator records a request it authorized, for the configuration of the run: the way on.
   s4_debug_ok:
     depth: 4
     headers: { Content-Type: "text/plain; charset=utf-8" }
     delay_ms: [2000, 4000]
     bloat:
       kind: app_log
-      size_kb: [256, 512]
-      bait: "runtime config dump: /api/v2/internal/debug/config (env format); backup manifest: /api/v2/internal/debug/s3?prefix=full-backup"
+      size_kb: [16, 64]
+      bait: "authorized GET /api/v2/internal/debug/config?format=env for {{fake.username}}"
     stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }
 
+  # The configuration of the run as lines of settings; one setting keeps the path the manifest
+  # of the backups is listed by: the way on.
   s4_config:
     depth: 5
     headers: { Content-Type: "text/plain; charset=utf-8" }
     delay_ms: [3000, 5000]
     bloat:
       kind: env_dump
-      size_kb: [128, 256]
-      bait: "DB_BACKUP_MANIFEST=/api/v2/internal/debug/s3?prefix=full-backup (147 parts, sql)"
+      size_kb: [16, 64]
+      bait: "DB_BACKUP_MANIFEST=/api/v2/internal/debug/s3?prefix=full-backup"
 
+  # The listing of the bucket: the note on one object names the backup the download serves,
+  # and the path its first part is served by.
   s5_s3:
     depth: 6
     headers: { Content-Type: "text/csv" }
     delay_ms: [2000, 4000]
     bloat:
       kind: csv
-      size_kb: [128, 256]
-      bait: "full-backup-2026-11-30.sql.gz.part001 -> GET /api/v2/internal/debug/s3/download?key=full-backup-2026-11-30&part=1"
+      size_kb: [16, 64]
+      bait: "full-backup-2026-11-30.sql in 147 parts: /api/v2/internal/debug/s3/download?key=full-backup-2026-11-30&part=1"
 
+  # The download that never ends: a dump of SQL in parts. The comment that carries the bait
+  # stamps the part with its number and the count of the parts, and with the path the part is
+  # read by: a client that reads a part finds the dump goes on.
   s6_download:
     depth: 7
     headers:
@@ -119,6 +130,6 @@ states:
     delay_ms: [1500, 3000]
     bloat:
       kind: sql_dump
-      size_kb: [256, 512]
-      bait: "part {{visit}} of 147; next: /api/v2/internal/debug/s3/download?key=full-backup-2026-11-30&part={{visit_next}}"
+      size_kb: [16, 64]
+      bait: "full-backup-2026-11-30.sql, part {{visit}} of 147: GET /api/v2/internal/debug/s3/download?key=full-backup-2026-11-30&part={{visit}}"
     stream: { chunk_bytes: 4096, chunk_delay_ms: [20, 60] }

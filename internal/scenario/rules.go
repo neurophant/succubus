@@ -90,7 +90,7 @@ func (s *site) validate(sc *Scenario, limits Limits) (errs, warns []*Issue) {
 		field := func(key string) *yaml.Node { return child(node, key) }
 		if state.WS != nil {
 			// A stream stands in the place of the answer: its rules are its own.
-			checkStream(id, state, node, limits, fail, warn)
+			checkStream(id, state, node, limits, fail)
 			continue
 		}
 		if state.Status != 0 && (state.Status < minStatus || state.Status > maxStatus) {
@@ -102,7 +102,7 @@ func (s *site) validate(sc *Scenario, limits Limits) (errs, warns []*Issue) {
 		case state.Body == nil && state.Bloat == nil:
 			fail(lineOf(node), "E6", "state %s: neither body nor bloat is set", id)
 		}
-		checkBloat("state "+id, state.Bloat, field("bloat"), limits, fail, warn)
+		checkBloat("state "+id, state.Bloat, field("bloat"), limits, fail)
 		if limits.MaxHoldMS > 0 && state.DelayMS.Max > limits.MaxHoldMS {
 			fail(lineOf(field("delay_ms")), "E10", "state %s: delay_ms %d exceeds the hold limit of %d", id, state.DelayMS.Max, limits.MaxHoldMS)
 		}
@@ -114,7 +114,7 @@ func (s *site) validate(sc *Scenario, limits Limits) (errs, warns []*Issue) {
 				fail(lineOf(child(field("stream"), "chunk_delay_ms")), "E10", "state %s: chunk_delay_ms %d exceeds the hold limit of %d", id, stream.ChunkDelayMS.Max, limits.MaxHoldMS)
 			}
 		}
-		s.checkReflect(id, state, node, fail, warn)
+		s.checkReflect(id, state, node, limits, fail, warn)
 		for _, text := range stateTexts(node, state) {
 			for _, name := range UnknownPlaceholders(text.value) {
 				fail(lineOf(text.node), "E11", "state %s: unknown placeholder {{%s}}", id, name)

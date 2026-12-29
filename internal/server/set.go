@@ -3,6 +3,7 @@
 package server
 
 import (
+	"cmp"
 	"io"
 	"net/http"
 	"net/netip"
@@ -20,41 +21,50 @@ import (
 // limits, whom to trust and whom to leave alone, and the metrics of the run. A reload puts
 // a whole new set in place, and an answer in flight goes on from the set it started with.
 type set struct {
-	engine     *engine.Engine
-	limits     *limits
-	metrics    *metrics.Metrics
-	trusted    []netip.Prefix // the proxies whose forwarded headers are believed
-	excluded   []netip.Prefix // the networks left alone
-	agents     []*regexp.Regexp
-	paths      []string
-	byAgent    bool
-	bodyLimit  int64 // the most of a request's body that is read
-	bodyWanted bool  // whether a scenario of the set matches against the body of a request
-	delayScale float64
-	maxHold    time.Duration // the longest one answer may hold a client
-	robots     bool
+	engine       *engine.Engine
+	limits       *limits
+	metrics      *metrics.Metrics
+	trusted      []netip.Prefix // the proxies whose forwarded headers are believed
+	excluded     []netip.Prefix // the networks left alone
+	agents       []*regexp.Regexp
+	paths        []string
+	byAgent      bool
+	bodyLimit    int64 // the most of a request's body that is read
+	bodyWanted   bool  // whether a scenario of the set matches against the body of a request
+	delayScale   float64
+	maxHold      time.Duration // the longest one answer may hold a client
+	robots       string        // the text of robots.txt: the operator's, or the factory one; empty while it is not served
+	notFoundPage string        // the page of a request no route takes: the one set, or the factory one
+	domains      []string      // the domains the invented hosts of an answer stand under
 }
 
-// newSet makes the set of a configuration and its scenarios, counting into the metrics.
-func newSet(cfg *config.Config, scenarios []*scenario.Scenario, m *metrics.Metrics) (*set, error) {
+// newSet makes the set of a configuration and its scenarios, counting into the metrics; the
+// names of every labyrinth derive from the seed given, the one the sessions derive from.
+func newSet(cfg *config.Config, scenarios []*scenario.Scenario, m *metrics.Metrics, seed uint64) (*set, error) {
 	sets, err := cfg.Sets()
 	if err != nil {
 		return nil, err
 	}
+	var robots string
+	if cfg.ServeRobots {
+		robots = cmp.Or(cfg.Robots, robotsBody)
+	}
 	return &set{
-		engine:     engine.New(scenarios),
-		limits:     newLimits(cfg.Limits),
-		metrics:    m,
-		trusted:    sets.Trusted,
-		excluded:   sets.Excluded,
-		agents:     sets.Agents,
-		paths:      sets.Paths,
-		byAgent:    cfg.Session.Key == "ip+ua",
-		bodyLimit:  cfg.Limits.BodyReadBytes(),
-		bodyWanted: readsBody(scenarios),
-		delayScale: cfg.DelayScale,
-		maxHold:    cfg.Limits.MaxHold.Duration,
-		robots:     cfg.ServeRobots,
+		engine:       engine.New(scenarios, seed),
+		limits:       newLimits(cfg.Limits),
+		metrics:      m,
+		trusted:      sets.Trusted,
+		excluded:     sets.Excluded,
+		agents:       sets.Agents,
+		paths:        sets.Paths,
+		byAgent:      cfg.Session.Key == "ip+ua",
+		bodyLimit:    cfg.Limits.BodyReadBytes(),
+		bodyWanted:   readsBody(scenarios),
+		delayScale:   cfg.DelayScale,
+		maxHold:      cfg.Limits.MaxHold.Duration,
+		robots:       robots,
+		notFoundPage: cmp.Or(cfg.NotFoundPage, notFoundBody),
+		domains:      cfg.Domains,
 	}, nil
 }
 

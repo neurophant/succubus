@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+{{/*
+The tarpit inside the cluster under the name of the release: the port of the Service ends at
+the listener of the catch-all of the pod. The listener of the management has no port of the
+Service: it stays on the loopback of the pod.
+*/}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "succubus.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "succubus.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "succubus.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http

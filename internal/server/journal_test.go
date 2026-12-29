@@ -276,20 +276,20 @@ func TestJournal(t *testing.T) {
 	t.Run("every header of the request, its repeats in order and its secrets in the clear", func(t *testing.T) {
 		h, _, record := newHandlerWithJournal(t, testConfig(), "testdata")
 		const token = "Bearer eyJhbGciOiJIUzI1NiJ9.fake" //nolint:gosec // a made-up value of the test; the credential of nobody
-		serve(t, h, http.MethodGet, "/probe/who", withHeader("User-Agent", agent), withHeader("Cookie", "session=succubus-fake"),
+		serve(t, h, http.MethodGet, "/probe/who", withHeader("User-Agent", agent), withHeader("Cookie", "session=6d1f0c8e"),
 			withHeader("Authorization", token), adding("X-Repeated", "one"), adding("X-Repeated", "two"))
 
 		lines := record.lines()
 		require.Len(t, lines, 1)
 		// The names stand in alphabetical order and the values of one name in the order they
 		// came: the standard library keeps no other order of a request's headers.
-		assert.Equal(t, [][2]string{{"Authorization", token}, {"Cookie", "session=succubus-fake"}, {"User-Agent", agent},
+		assert.Equal(t, [][2]string{{"Authorization", token}, {"Cookie", "session=6d1f0c8e"}, {"User-Agent", agent},
 			{"X-Repeated", "one"}, {"X-Repeated", "two"}}, lines[0].Headers)
 	})
 
 	t.Run("the body of a request is in the line when a journal keeps it", func(t *testing.T) {
 		h, _, record := newHandlerWithJournal(t, testConfig(), "testdata")
-		const form = "user=admin&pass=succubus-fake"
+		const form = "user=admin&pass=letmein"
 		serve(t, h, http.MethodPost, "/no/such/path", withHeader("User-Agent", agent), carrying(form))
 
 		lines := record.lines()

@@ -11,7 +11,7 @@ import "embed"
 // files are the skeletons, one file of YAML per class, each embedded by its name: the table
 // of the classes stands in the same directory and is none of them.
 //
-//go:embed actuator.yaml cms-sqli.yaml env-leak.yaml git-leak.yaml idor-api.yaml path-traversal.yaml rest-sqli.yaml ws-chat.yaml xss-search.yaml
+//go:embed actuator.yaml cms-sqli.yaml env-leak.yaml idor-api.yaml path-traversal.yaml rest-sqli.yaml ws-chat.yaml xss-search.yaml
 var files embed.FS
 
 // classes is the table of the classes, as its file carries it.

@@ -15,12 +15,18 @@ limits:
   budget_wait: "2s"              # how long a body waits for the budget, then a fast 404
   max_hold: "120s"               # the ceiling of one answer
   max_body_read_kb: 8            # how much of a request body is read: for body_regex, and for the journal
-  max_bloat_kb: 512              # the ceiling of size_kb in scenarios
+  max_bloat_kb: 64               # the ceiling of size_kb in scenarios
 
 delay_scale: 1.0             # 0.001 for tests
 fallback: "not_found"        # what answers when no route takes a request
 
+# domains: ["corp.example.com"]  # the domains the invented hosts stand under, as the domain of
+                                 # the operator's own site; none keeps zones that do not exist in
+                                 # the public root
 trusted_proxies: ["127.0.0.1/32", "::1/128"]   # whose X-Real-IP / X-Forwarded-For are believed
+
+raw_reflection: false          # a labyrinth with a state that reflects raw loads; off, it is left out of
+                              # the set with W6 — on only for a tarpit on a host of its own
 
 exclude:
   user_agents:
@@ -38,4 +44,19 @@ log:
   format: "console"          # "console" or "json" (in Docker: json)
   requests_file: ""          # the journal of the requests, one line of JSON a request; empty keeps none
 
-serve_robots: true           # answer 200 "User-agent: *\nDisallow: /\n" to /robots.txt
+serve_robots: true           # answer /robots.txt at all
+robots: ""                   # the text of robots.txt, as the site of the operator serves it; empty keeps
+                             # the factory "User-agent: *\nDisallow: /\n". The text of the operator's own
+                             # site is set as a block of text:
+# robots: |
+#   User-agent: *
+#   Disallow: /admin/
+
+not_found_page: ""           # the page of 404 a request no route takes gets; empty keeps the factory page.
+                             # The page of the operator's own site is set as a block of text:
+# not_found_page: |
+#   <!DOCTYPE html>
+#   <html>
+#   <head><title>Page not found</title></head>
+#   <body><h1>Page not found</h1></body>
+#   </html>

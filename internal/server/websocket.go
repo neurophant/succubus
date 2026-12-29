@@ -96,12 +96,13 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, s *set, e *entr
 func (s *set) message(r *http.Request, req *scenario.Request, ip string, track *engine.Track, step *engine.Step, number int, now time.Time) (tarpit.Message, error) {
 	m := &step.State.WS.Messages[number%len(step.State.WS.Messages)]
 	seed := engine.Seed(track.Seed, step.ID, "ws", strconv.Itoa(number))
-	renderer := generator.NewRenderer(facts(r, req, ip, step, seed, now))
+	in := s.facts(r, req, ip, step, seed, now)
+	renderer := generator.NewRenderer(in)
 	if m.Bloat == nil {
 		body, err := renderer.Render("", *m.Body)
 		return tarpit.Message{Body: body}, err
 	}
-	br, err := documentRequest(renderer, m.Bloat, seed, now, req.Path)
+	br, err := documentRequest(in, renderer, m.Bloat, seed, number+1)
 	if err != nil {
 		return tarpit.Message{}, err
 	}

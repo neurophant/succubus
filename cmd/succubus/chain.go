@@ -16,10 +16,13 @@ import (
 
 func newChainCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "chain <files> --out <dir>",
-		Short: "Close a ring over scenarios: the bait of each names the entrance of the next",
-		Args:  cobra.MinimumNArgs(1),
-		RunE:  runChain,
+		Use:     "chain <files> --out <dir>",
+		Short:   "Close a ring over scenarios: the bait of each names the entrance of the next",
+		GroupID: groupAuthor,
+		Example: `# a ring of three samples, walked without end
+succubus chain scenarios/api-sqli-maze.yaml scenarios/idor-api.yaml scenarios/spring-actuator.yaml --out ring`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: runChain,
 	}
 	cmd.Flags().String("out", "", "the directory the copies of the ring are written to")
 	return cmd

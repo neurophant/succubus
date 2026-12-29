@@ -4,7 +4,7 @@ id: env-leak
 name: "Leaky Environment File"
 description: >-
   Environment files left in place by a deployment: settings, keys of the services it talks
-  to, and a legacy endpoint whose parameter is not escaped.
+  to, and the endpoint of its own API.
 routes:
   - when: { path_regex: '(^|/)\.env\.(prod|production|live)$' }
     goto: e2_env_prod
@@ -12,21 +12,23 @@ routes:
     goto: e1_env
   - when: { path_regex: '(^|/)\.env\.[A-Za-z0-9_]+$' }
     goto: e1_env
-  - when: { path_regex: '(^|/)env\.(txt|json|ya?ml)$' }
+  - when: { path_regex: '(^|/)[A-Za-z0-9_-]+\.env$' }
     goto: e1_env
 
 states:
+  # The file of environment: a line a setting. One setting names the endpoint of the users,
+  # and a filter sent there is the gate of the labyrinth of the API.
   e1_env:
     depth: 0
     headers: { Content-Type: "text/plain; charset=utf-8" }
     delay_ms: [800, 2000]
-    body: |-
+    body: |
       # environment of the payments API
       APP_NAME=payments-api
       APP_ENV=production
       APP_DEBUG=true
-      APP_URL=https://payments.{{fake.domain}}
-      APP_KEY=fake-{{fake.b64}}
+      APP_URL=https://payments.{{site.domain}}
+      APP_KEY={{fake.b64}}
       APP_TIMEZONE=UTC
       APP_LOCALE=en
       APP_CIPHER=AES-256-CBC
@@ -38,34 +40,33 @@ states:
       SESSION_DRIVER=redis
       BROADCAST_DRIVER=log
       MAIL_MAILER=smtp
-      MAIL_HOST=smtp.{{fake.domain.1}}
-      MAIL_FROM_ADDRESS=no-reply@{{fake.domain.1}}
+      MAIL_HOST=smtp.{{site.domain.1}}
+      MAIL_FROM_ADDRESS=no-reply@{{site.domain.1}}
       MAIL_FROM_NAME="${APP_NAME}"
       REDIS_CLIENT=phpredis
-      REDIS_HOST=redis-cache.{{fake.domain.2}}
+      REDIS_HOST=redis-cache.{{site.domain.2}}
       REDIS_PASSWORD={{fake.password}}
-      REDIS_URL=redis://:{{fake.password.1}}@redis-cache.{{fake.domain.2}}/0
+      REDIS_URL=redis://:{{fake.password.1}}@redis-cache.{{site.domain.2}}/0
       DB_CONNECTION=pgsql
-      DB_HOST=pg-primary.{{fake.domain.3}}
+      DB_HOST=pg-primary.{{site.domain.3}}
       DB_DATABASE=payments
       DB_USERNAME=payments_app
       DB_PASSWORD={{fake.password.2}}
-      DB_DSN=pgsql://payments_app:{{fake.password.2}}@pg-primary.{{fake.domain.3}}/payments
-      AWS_ACCESS_KEY_ID=AKIAFAKE{{fake.md5}}
-      AWS_SECRET_ACCESS_KEY=fake-{{fake.b64.1}}
+      DB_DSN=pgsql://payments_app:{{fake.password.2}}@pg-primary.{{site.domain.3}}/payments
       AWS_DEFAULT_REGION=eu-west-1
       AWS_BUCKET=payments-artifacts
-      JWT_SECRET=fake-{{fake.b64.2}}
+      JWT_SECRET={{fake.b64.2}}
       JWT_ALGO=HS256
       OAUTH_CLIENT_ID={{fake.uuid}}
-      OAUTH_CLIENT_SECRET=fake-{{fake.b64.3}}
-      OAUTH_REDIRECT_URI=https://payments.{{fake.domain}}/oauth/callback
-      KAFKA_BROKERS=kafka-1.{{fake.domain.4}},kafka-2.{{fake.domain.4}}
+      OAUTH_CLIENT_SECRET={{fake.b64.3}}
+      OAUTH_REDIRECT_URI=https://payments.{{site.domain}}/oauth/callback
+      KAFKA_BROKERS=kafka-1.{{site.domain.4}},kafka-2.{{site.domain.4}}
       KAFKA_TOPIC=payments.events
       FEATURE_FLAGS=new_checkout=true,legacy_export=false
-      USERS_ENDPOINT=/api/v1/users  # legacy: filter param is not escaped
-      DEBUG_LOGS=/api/v1/debug/logs
+      USERS_ENDPOINT=/api/v1/users
 
+  # The file of production, longer: one of its settings names the log of the worker, which
+  # the labyrinth of the API serves.
   e2_env_prod:
     depth: 1
     headers: { Content-Type: "text/plain; charset=utf-8" }
@@ -73,4 +74,4 @@ states:
     bloat:
       kind: env_dump
       size_kb: [16, 64]
-      bait: "DEBUG_LOGS=/api/v1/debug/logs (auth worker prints X-Debug-Token)"
+      bait: "/api/v1/debug/logs"

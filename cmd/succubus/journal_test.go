@@ -83,30 +83,50 @@ func (f files) serveCommand(logs *lockedBuffer) *cobra.Command {
 	return cmd
 }
 
+// demoCommand is the command serve on the configuration of files of a run, answering from the
+// samples embedded in the binary, logging to the buffer given.
+func (f files) demoCommand(logs *lockedBuffer) *cobra.Command {
+	cmd := newRootCommand()
+	cmd.SetArgs([]string{"serve", "--config", f.config, "--demo"})
+	cmd.SetErr(logs)
+	return cmd
+}
+
 // run is a command serve started by the test and listening: what it logs, where its end
 // comes by and where it listens.
 type run struct {
-	logs  *lockedBuffer
-	ended chan error
-	catch string
+	logs       *lockedBuffer
+	ended      chan error
+	catch      string
+	management string
 }
 
 // startServe runs the command serve on files of a run until it listens.
 func startServe(t *testing.T, f files) run {
 	t.Helper()
+	return start(t, f.serveCommand)
+}
+
+// start runs the command serve as the builder makes it, until it listens.
+func start(t *testing.T, build func(*lockedBuffer) *cobra.Command) run {
+	t.Helper()
 	var logs lockedBuffer
 	ended := make(chan error, 1)
-	go func() { ended <- f.serveCommand(&logs).Execute() }()
+	go func() { ended <- build(&logs).Execute() }()
 
-	var catch string
+	var catch, management string
 	address := regexp.MustCompile(`catch_all="?([^"\s]+)"?`)
+	report := regexp.MustCompile(`management="?([^"\s]+)"?`)
 	require.Eventually(t, func() bool {
 		if found := address.FindStringSubmatch(logs.String()); found != nil {
 			catch = found[1]
 		}
-		return catch != ""
+		if found := report.FindStringSubmatch(logs.String()); found != nil {
+			management = found[1]
+		}
+		return catch != "" && management != ""
 	}, time.Second, time.Millisecond, "the log of the run:\n%s", logs.String())
-	return run{logs: &logs, ended: ended, catch: catch}
+	return run{logs: &logs, ended: ended, catch: catch, management: management}
 }
 
 // raise sends a signal to the test's own process, where the run under test listens.

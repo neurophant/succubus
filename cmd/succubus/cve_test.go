@@ -56,7 +56,7 @@ func TestCVE_Command(t *testing.T) {
 		assert.Equal(t, []string{
 			"CVE\t\tPUBLISHED\tPRODUCT\t\t\tCWE\t\t\tKEV\tSKELETON",
 			"CVE-2999-1000\t2999-04-01\twidget (+1)\t\tCWE-506\t\t\t-\t-",
-			"CVE-2999-12007\t2999-03-10\tRepository of Example\tCWE-200, CWE-639\t-\tgit-leak, env-leak, idor-api",
+			"CVE-2999-12007\t2999-03-10\tRepository of Example\tCWE-200, CWE-639\t-\tenv-leak, idor-api",
 			"CVE-2999-0002\t2999-03-10\tFiles of Example\tCWE-22\t\t\tyes\tpath-traversal",
 			"CVE-2999-0003\t2999-02-20\tPortal\t\t\tCWE-79\t\t\tyes\txss-search",
 			"CVE-2999-0001\t2999-01-05\tExampleDB\t\tCWE-89\t\t\t-\trest-sqli, cms-sqli",
@@ -70,7 +70,7 @@ func TestCVE_Command(t *testing.T) {
 		assert.Equal(t, []string{
 			"CVE\t\tPUBLISHED\tPRODUCT\t\t\tCWE\t\t\tSKELETON",
 			"CVE-2999-1000\t2999-04-01\twidget (+1)\t\tCWE-506\t\t\t-",
-			"CVE-2999-12007\t2999-03-10\tRepository of Example\tCWE-200, CWE-639\tgit-leak, env-leak, idor-api",
+			"CVE-2999-12007\t2999-03-10\tRepository of Example\tCWE-200, CWE-639\tenv-leak, idor-api",
 		}, tableOf(t, out))
 	})
 

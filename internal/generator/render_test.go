@@ -22,6 +22,7 @@ var response = RenderInput{
 	Seed:       7,
 	Now:        time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC),
 	Host:       "api.corp.internal",
+	Scheme:     "https",
 	RemoteAddr: "10.0.0.7",
 	Visit:      3,
 	VisitNext:  4,
@@ -52,6 +53,7 @@ func TestRender(t *testing.T) {
 		wantErr  string // the text of the error; empty when none is wanted
 	}{
 		{name: "host", template: "{{host}}", want: "api.corp.internal"},
+		{name: "origin", template: "{{origin}}", want: "https://api.corp.internal"},
 		{name: "remote address", template: "{{remote_addr}}", want: "10.0.0.7"},
 		{name: "moment in RFC 3339", template: "{{now_rfc3339}}", want: "2026-01-02T03:04:05Z"},
 		{name: "moment in seconds", template: "{{now_unix}}", want: "1767323045"},
@@ -104,6 +106,44 @@ func TestRender_SuffixGivesAnIndependentValue(t *testing.T) {
 	assert.NotEqual(t, parts[0], parts[1])
 	assert.Equal(t, parts[1], parts[2])
 	assert.NotEqual(t, parts[1], render(t, response, "", "{{fake.uuid.3}}"))
+}
+
+// TestRender_Domains is the domains of the invented hosts in a rendered body: set in the
+// facts of the response, every host and every address of a placeholder stands under one of
+// them; none set, under the zones that are not delegated. The same facts render the same
+// bytes.
+func TestRender_Domains(t *testing.T) {
+	const template = "{{fake.domain}} {{fake.email}} {{fake.domain.2}} {{fake.email.2}}"
+	given := []string{"corp.example.com", "internal.example.net"}
+
+	hostsOf := func(body string) []string {
+		var hosts []string
+		for _, field := range strings.Fields(body) {
+			if _, host, found := strings.Cut(field, "@"); found {
+				field = host
+			}
+			hosts = append(hosts, field)
+		}
+		return hosts
+	}
+
+	for seed := uint64(1); seed <= seedCount; seed++ {
+		in := response
+		in.Seed = seed
+		in.Domains = given
+		body := render(t, in, "", template)
+		hosts := hostsOf(body)
+		require.Len(t, hosts, 4)
+		for _, host := range hosts {
+			assertHostUnder(t, host, given...)
+		}
+		assert.Equal(t, body, render(t, in, "", template), "seed %d", seed)
+
+		in.Domains = nil
+		for _, host := range hostsOf(render(t, in, "", template)) {
+			assertHostUnder(t, host)
+		}
+	}
 }
 
 func TestRender_RequestID(t *testing.T) {

@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+
+# The tarpit inside the cluster under the name succubus: the port 80 of the Service is the
+# port a request of HTTP goes to by default, and it ends at the listener of the catch-all of
+# the pod. The listener of the management has no port of the Service: it stays on the loopback
+# of the pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: succubus
+  namespace: succubus
+  labels:
+    app.kubernetes.io/name: succubus
+spec:
+  selector:
+    app.kubernetes.io/name: succubus
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

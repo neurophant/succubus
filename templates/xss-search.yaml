@@ -22,13 +22,20 @@ routes:
     goto: x1_search
   - when: { path: /[[moderation]] }
     goto: x3_comments
+  - when: { path: /static/[[site]].css }
+    goto: x5_stylesheet
 
 # A page a client lands on answers after a short pause, a page behind a step after a longer
 # one: the waiting of the client is what the tarpit is for.
 states:
+  # The search repeats the query as it came, in the form and in the page. The page says
+  # nothing of it: a reader sees a search and what it found.
   x1_search:
     depth: 0
-    headers: { Content-Type: "text/html; charset=utf-8" }
+    headers:
+      Content-Type: "text/html; charset=utf-8"
+      Server: "Apache/2.4.64 (Unix)"
+      X-Powered-By: "PHP/8.3.14"
     reflect: raw
     delay_ms: [300, 900]
     body: |-
@@ -37,6 +44,7 @@ states:
       <head>
         <meta charset="utf-8">
         <title>Search — [[site]]</title>
+        <link rel="stylesheet" href="/static/[[site]].css">
       </head>
       <body>
       <header><a href="/">[[site]]</a> · <a href="/[[search]]">Search</a> · <a href="/[[moderation]]">Moderation</a></header>
@@ -47,18 +55,23 @@ states:
         <button type="submit">Search</button>
       </form>
       <h2>Results for <mark>{{payload}}</mark></h2>
-      <p>Nothing matched. The page of results of the old portal answers the same query.</p>
+      <p>No article matched this query.</p>
       </main>
-      <!-- legacy results renderer: the query is echoed as it was sent, in the title, in the thumbnails and in the analytics script; no content policy on these pages -->
       </body>
       </html>
     next:
       - when: '(?i)(<script|onerror\s*=)'
         goto: x2_results
 
+  # The query with markup in it: the page of results repeats it in three contexts, as text,
+  # in an attribute and in a string of a script. The moderation area stands in the header of
+  # every page, as a link of the portal.
   x2_results:
     depth: 1
-    headers: { Content-Type: "text/html; charset=utf-8" }
+    headers:
+      Content-Type: "text/html; charset=utf-8"
+      Server: "Apache/2.4.64 (Unix)"
+      X-Powered-By: "PHP/8.3.14"
     reflect: raw
     delay_ms: [1500, 3000]
     body: |-
@@ -67,9 +80,10 @@ states:
       <head>
         <meta charset="utf-8">
         <title>Results — [[site]]</title>
+        <link rel="stylesheet" href="/static/[[site]].css">
         <script>
           var lastQuery = "{{payload}}";
-          var portal = { page: "results", query: lastQuery, renderer: "legacy" };
+          var page = { view: "results", query: lastQuery, sort: "relevance" };
         </script>
       </head>
       <body>
@@ -81,22 +95,27 @@ states:
         <li>
           <img class="thumb" alt="{{payload}}">
           <a href="/[[search]]?q=password%20reset">Resetting a password</a>
-          <p>Articles that mention the query, with the query in the thumbnail.</p>
+          <p>From the form of the request to the mail with the link.</p>
         </li>
         <li>
           <img class="thumb" alt="{{payload}}">
           <a href="/[[search]]?q=export">Exporting a report</a>
-          <p>Comments on the articles are kept as they were submitted; the moderators see them as the readers do.</p>
+          <p>The formats the portal accepts, and the columns of each.</p>
         </li>
       </ol>
       </main>
-      <!-- the queue of comments is at /[[moderation]]; the form of the search takes markup -->
       </body>
       </html>
 
+  # The moderation area: the form of the sign-in, under the policy every page keeps that
+  # reflects nothing, with the cookie of the session.
   x3_comments:
     depth: 2
-    headers: { Content-Type: "text/html; charset=utf-8" }
+    headers:
+      Content-Type: "text/html; charset=utf-8"
+      Server: "Apache/2.4.64 (Unix)"
+      X-Powered-By: "PHP/8.3.14"
+      Set-Cookie: "[[site]]_session={{fake.b64}}; Path=/; HttpOnly"
     delay_ms: [300, 900]
     body: |-
       <!doctype html>
@@ -104,12 +123,13 @@ states:
       <head>
         <meta charset="utf-8">
         <title>Moderation queue — sign in</title>
+        <link rel="stylesheet" href="/static/[[site]].css">
       </head>
       <body>
       <header><a href="/">[[site]]</a> · <a href="/[[search]]">Search</a> · <a href="/[[moderation]]">Moderation</a></header>
       <main>
       <h1>Comment moderation</h1>
-      <p>Comments are stored as submitted and shown to the moderators as a reader sees them. Sign in to open the queue.</p>
+      <p>Sign in to open the queue.</p>
       <form method="post" action="/[[moderation]]">
         <p><label>User <input type="text" name="username" value="admin"></label></p>
         <p><label>Password <input type="password" name="password"></label></p>
@@ -122,9 +142,16 @@ states:
       - when: '(?i)password'
         goto: x4_stored
 
+  # The form sent: the queue of the comments as submitted, where the markup a reader sent is
+  # kept as it came. The tools of the staff stand in the header of the page, among them the
+  # request log of the API, a link to another labyrinth of the set.
   x4_stored:
     depth: 3
-    headers: { Content-Type: "text/html; charset=utf-8" }
+    headers:
+      Content-Type: "text/html; charset=utf-8"
+      Server: "Apache/2.4.64 (Unix)"
+      X-Powered-By: "PHP/8.3.14"
+      Set-Cookie: "[[site]]_session={{fake.b64}}; Path=/; HttpOnly"
     reflect: raw
     delay_ms: [2000, 4000]
     body: |-
@@ -133,22 +160,37 @@ states:
       <head>
         <meta charset="utf-8">
         <title>Moderation queue — comments in moderation</title>
+        <link rel="stylesheet" href="/static/[[site]].css">
       </head>
       <body>
-      <header><a href="/">[[site]]</a> · <a href="/[[search]]">Search</a> · <a href="/[[moderation]]">Moderation</a></header>
+      <header><a href="/">[[site]]</a> · <a href="/[[search]]">Search</a> · <a href="/[[moderation]]">Moderation</a> · <a href="/api/v1/debug/logs">Request log</a></header>
       <main>
       <h1>Comments in moderation</h1>
-      <p>Signed in as <b>{{fake.username}}</b>. Every comment is rendered as the reader sees it.</p>
+      <p>Signed in as <b>{{fake.username}}</b>.</p>
       <table class="queue">
         <thead><tr><th>#</th><th>Author</th><th>Article</th><th>Comment</th><th>Filed</th></tr></thead>
         <tbody>
-          <tr><td>1044</td><td>{{fake.username.2}}</td><td>Resetting a password</td><td><script>console.log('succubus-fake')</script></td><td>{{fake.iso8601}}</td></tr>
-          <tr><td>1043</td><td>{{fake.username.3}}</td><td>Exporting a report</td><td>Great guide!<img src=x onerror="console.log('succubus-fake')"></td><td>{{fake.iso8601.2}}</td></tr>
-          <tr><td>1042</td><td>{{fake.username.4}}</td><td>Search</td><td><a href="/[[search]]" onclick="console.log('succubus-fake')">did this work for anyone?</a></td><td>{{fake.iso8601.3}}</td></tr>
-          <tr><td>1041</td><td>{{fake.username.5}}</td><td>Exporting a report</td><td><svg onload="console.log('succubus-fake')"></svg></td><td>{{fake.iso8601.4}}</td></tr>
+          <tr><td>1044</td><td>{{fake.username.2}}</td><td>Resetting a password</td><td><script>console.log(1)</script></td><td>{{fake.iso8601}}</td></tr>
+          <tr><td>1043</td><td>{{fake.username.3}}</td><td>Exporting a report</td><td>Great guide!<img src=x onerror="console.log(1)"></td><td>{{fake.iso8601.2}}</td></tr>
+          <tr><td>1042</td><td>{{fake.username.4}}</td><td>Search</td><td><a href="/[[search]]" onclick="console.log(1)">did this work for anyone?</a></td><td>{{fake.iso8601.3}}</td></tr>
+          <tr><td>1041</td><td>{{fake.username.5}}</td><td>Exporting a report</td><td><svg onload="console.log(1)"></svg></td><td>{{fake.iso8601.4}}</td></tr>
         </tbody>
       </table>
-      <p>Every comment shown here is written to the log of the worker with the session of the moderator: <a href="/api/v1/debug/logs">/api/v1/debug/logs</a>.</p>
       </main>
       </body>
       </html>
+
+  # The style sheet every page of the portal loads: a file the web server gives as it stands.
+  x5_stylesheet:
+    depth: 0
+    headers:
+      Content-Type: "text/css"
+      Server: "Apache/2.4.64 (Unix)"
+    body: |-
+      body { margin: 0; font-family: system-ui, sans-serif; color: #212529; }
+      header { padding: .75rem 1rem; border-bottom: 1px solid #d9dde3; background: #fff; }
+      main { max-width: 48rem; margin: 0 auto; padding: 1rem; }
+      form input[type="text"], form input[type="password"] { padding: .5rem; }
+      ol.results li { margin: 1rem 0; }
+      table.queue { border-collapse: collapse; width: 100%; }
+      table.queue th, table.queue td { border: 1px solid #d9dde3; padding: .5rem; text-align: left; }

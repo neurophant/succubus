@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: MIT
 
-# The tarpit as one service: the image is built from the recipe at the root of the repository
-# when it is not on the machine yet, with the version the tag names — the recipe keeps `dev`
-# when the build is given none. The port of the management is published on the loopback of
-# the host alone, so the listener inside the container is opened on every interface there: a
-# listener on the loopback of the container is out of the reach of a published port.
+# The tarpit as one service, from the image of the release. The file stands in the directory of
+# the project of the operator beside config.yaml and scenarios/, and it starts from any
+# directory: docker compose -f <path>/docker-compose.yml up -d. The port of the management is
+# published on the loopback of the host alone, so the listener inside the container is opened
+# on every interface there: a listener on the loopback of the container is out of the reach of
+# a published port. The container carries a name of its own, so that `docker exec succubus
+# /succubus reload` reaches the run and `succubus check --management 127.0.0.1:9091` its
+# listener of the management.
 services:
   succubus:
-    image: ghcr.io/neurophant/succubus:0.1.0
-    build:
-      context: ..
-      args:
-        VERSION: "0.1.0"
+    image: ghcr.io/neurophant/succubus:0.2.0
+    container_name: succubus
     ports:
       - "8080:8080"
       - "127.0.0.1:9091:9091"
     volumes:
-      - ../scenarios:/scenarios:ro
+      - ./scenarios:/scenarios:ro
+      - ./config.yaml:/etc/succubus/config.yaml:ro
+      # The journal of the requests: taken in when log.requests_file of the configuration names a
+      # file under /var/lib/succubus, in a directory the user of the image, 65532, can write to.
+      # - ./journal:/var/lib/succubus
     command: ["serve", "--config", "/etc/succubus/config.yaml", "--scenarios", "/scenarios", "--management", ":9091", "--log-format", "json"]
     restart: unless-stopped
     read_only: true

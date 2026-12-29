@@ -333,7 +333,7 @@ func TestReport(t *testing.T) {
     }
   ],
   "notes": {
-    "tokens": "Estimated from bytes sent using per-content-type coefficients. See docs/metrics.md."
+    "tokens": "Estimated from bytes sent using per-content-type coefficients. See docs/performance.md."
   }
 }`, string(got))
 	})

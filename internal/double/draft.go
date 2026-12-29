@@ -128,23 +128,45 @@ func (r *Route) state() *yaml.Node {
 	return state
 }
 
-// body shapes the answer by what it says it is: JSON keeps its structure, a document of a
-// markup — a page, a feed, a site map — keeps its tags, a plain text keeps its lines, and the
-// rest — an image, whatever its format, a script, a style sheet — has no shape to keep and
-// answers with an empty body.
+// bodyKind is what a body is by the type it says it is, as the double reads it.
+type bodyKind int
+
+// The kinds of a body.
+const (
+	otherBody  bodyKind = iota // an image, whatever its format, a script, a style sheet: no shape to keep
+	jsonBody                   // JSON keeps its structure
+	markupBody                 // a document of a markup — a page, a feed, a site map — keeps its tags
+	plainBody                  // a plain text keeps its lines
+)
+
+// kindOf says what a body is by the type it says it is.
+func kindOf(mimeType string) bodyKind {
+	kind, _, _ := mime.ParseMediaType(mimeType)
+	switch {
+	case strings.HasPrefix(kind, "image/"):
+		return otherBody
+	case strings.HasSuffix(kind, "+json"), kind == "application/json":
+		return jsonBody
+	case strings.HasSuffix(kind, "+xml"), kind == "text/html", kind == "application/xhtml+xml", kind == "application/xml", kind == "text/xml":
+		return markupBody
+	case kind == "text/plain":
+		return plainBody
+	}
+	return otherBody
+}
+
+// body shapes the answer by its kind: the shape of its values taken out, or nothing for a
+// body with no shape to keep.
 func (r *Route) body() string {
 	if r.Text == "" {
 		return ""
 	}
-	kind, _, _ := mime.ParseMediaType(r.Type)
-	switch {
-	case strings.HasPrefix(kind, "image/"):
-		return ""
-	case strings.HasSuffix(kind, "+json"), kind == "application/json":
+	switch kindOf(r.Type) {
+	case jsonBody:
 		return tidy(jsonShape(r.Text))
-	case strings.HasSuffix(kind, "+xml"), kind == "text/html", kind == "application/xhtml+xml", kind == "application/xml", kind == "text/xml":
+	case markupBody:
 		return tidy(newShaper("").html(r.Text))
-	case kind == "text/plain":
+	case plainBody:
 		return tidy(newShaper("").lines(r.Text))
 	}
 	return ""
@@ -154,17 +176,24 @@ func (r *Route) body() string {
 // against the hijacking of JSON, as some services write it — keeps the line and has the JSON
 // after it shaped. An answer that says it is JSON and is not is shaped as a text.
 func jsonShape(text string) string {
-	prefix, body := "", text
-	if after, found := strings.CutPrefix(text, ")]}'"); found {
-		if newline := strings.IndexByte(after, '\n'); newline >= 0 {
-			prefix, body = text[:len(text)-len(after)+newline+1], after[newline+1:]
-		}
-	}
+	prefix, body := jsonOf(text)
 	shaped, _, err := newShaper(body).json(body, "", 0)
 	if err != nil {
 		return newShaper("").lines(text)
 	}
 	return prefix + shaped + trailing(body)
+}
+
+// jsonOf splits a body of JSON that opens with the line `)]}'` — put there against the
+// hijacking of JSON, as some services write it — into that line and the JSON after it; any
+// other body is all JSON.
+func jsonOf(text string) (prefix, body string) {
+	if after, found := strings.CutPrefix(text, ")]}'"); found {
+		if newline := strings.IndexByte(after, '\n'); newline >= 0 {
+			return text[:len(text)-len(after)+newline+1], after[newline+1:]
+		}
+	}
+	return "", text
 }
 
 // trailing returns the space an answer ends with: the decoder of JSON leaves it out, and the

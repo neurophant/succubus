@@ -23,14 +23,20 @@ routes:
     goto: n_page
   - when: { path: /[[stream]] }
     goto: ws_stream
+  - when: { path: /assets/portal.css }
+    goto: n_stylesheet
+  - when: { path: /assets/[[page]].js }
+    goto: n_script
 
 states:
   # A page a client lands on answers after a short pause: the waiting of the client is what
-  # the tarpit is for. The script of the page is read, not run: every page answers under a
-  # policy of content that lets nothing of it run.
+  # the tarpit is for. The page loads its style sheet and its script, two states of the
+  # labyrinth; the script opens the stream on the host the page came from.
   n_page:
     depth: 0
-    headers: { Content-Type: "text/html; charset=utf-8" }
+    headers:
+      Content-Type: "text/html; charset=utf-8"
+      Server: "nginx/1.26.3"
     delay_ms: [300, 900]
     body: |-
       <!doctype html>
@@ -38,35 +44,58 @@ states:
       <head>
         <meta charset="utf-8">
         <title>Live events — Operations portal</title>
+        <link rel="stylesheet" href="/assets/portal.css">
+        <script src="/assets/[[page]].js" defer></script>
       </head>
       <body>
       <header><a href="/">Operations portal</a> · <a href="/[[page]]">[[page]]</a> · <a href="/realtime">Live feed</a></header>
       <main>
       <h1>Live events</h1>
-      <p>The feed opens over WebSocket and is never closed by the server: a line of chat, then a page of the log of the worker, then the next line. The log of the worker is long, and it is kept whole at <code>/api/v1/debug/logs</code>.</p>
+      <p>Events of the platform as they happen. The page keeps the feed open while it is open itself and adds every event as it arrives.</p>
       <pre id="feed"></pre>
       </main>
-      <script>
-        var feed = new WebSocket("ws://{{host}}/[[stream]]");
-        feed.onmessage = function (event) {
-          document.getElementById("feed").textContent += event.data + "\n";
-        };
-      </script>
-      <!-- the worker prints its log to the feed as it restarts; the token of the debug header is not redacted in it -->
       </body>
       </html>
 
   # The stream stands one step behind the page. Its messages go round: a pause before each,
-  # and a message is made from the seed of its number since the connection began.
+  # and a message is made from the seed of its number since the connection began. The chat
+  # repeats what the users of the service write about their work, and the page of the log
+  # names the page of the events again: the way on stays inside the labyrinth — alone, it
+  # walks without end, and a ring names the entrance of another labyrinth.
   ws_stream:
     depth: 1
     websocket:
       message_delay_ms: [200, 900]
       messages:
         - body: '{"type":"chat","user":"{{fake.username}}","text":"is the nightly export stuck for anyone else? part {{visit_next}} of the backup never arrives"}'
-        - body: '{"type":"chat","user":"{{fake.username}}","text":"the auth worker prints the debug token into its log when it restarts; the next page of the log is in the feed"}'
+        - body: '{"type":"chat","user":"{{fake.username}}","text":"the auth worker restarted at six again, the tail of its log follows"}'
         - bloat:
             kind: app_log
             size_kb: 16
-            bait: "auth worker restarted; the log is not redacted and is kept whole at /api/v1/debug/logs (X-Debug-Token is printed as it is)"
+            bait: "login of {{fake.username}} from {{fake.ipv4}} accepted; the requests of the night are kept in the log at /realtime"
         - body: '{"type":"presence","user":"{{fake.username}}","status":"online","session":"{{fake.uuid}}"}'
+
+  # The style sheet the page loads: a file the web server gives as it stands.
+  n_stylesheet:
+    depth: 0
+    headers:
+      Content-Type: "text/css"
+      Server: "nginx/1.26.3"
+    body: |-
+      body { margin: 0; font-family: system-ui, sans-serif; color: #212529; }
+      header { padding: .75rem 1rem; border-bottom: 1px solid #d9dde3; background: #fff; }
+      main { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+      #feed { min-height: 60vh; padding: 1rem; background: #f6f8fa; white-space: pre-wrap; }
+
+  # The script the page loads: it opens the stream of the events on the host the page came
+  # from and adds every message to the page.
+  n_script:
+    depth: 0
+    headers:
+      Content-Type: "text/javascript"
+      Server: "nginx/1.26.3"
+    body: |-
+      var feed = new WebSocket("ws://{{host}}/[[stream]]");
+      feed.onmessage = function (event) {
+        document.getElementById("feed").textContent += event.data + "\n";
+      };

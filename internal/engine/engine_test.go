@@ -14,6 +14,9 @@ import (
 	"github.com/neurophant/succubus/internal/scenario"
 )
 
+// The seed of every store of the tests: the run the tests stand on.
+const storeSeed = 1
+
 func loadEngine(t *testing.T) (*Engine, map[string]*scenario.Scenario) {
 	t.Helper()
 	res, err := scenario.Load("testdata", scenario.Limits{})
@@ -22,7 +25,7 @@ func loadEngine(t *testing.T) (*Engine, map[string]*scenario.Scenario) {
 	for _, sc := range res.Scenarios {
 		byID[sc.ID] = sc
 	}
-	return New(res.Scenarios), byID
+	return New(res.Scenarios, storeSeed), byID
 }
 
 func request(path string) *scenario.Request {
@@ -31,7 +34,7 @@ func request(path string) *scenario.Request {
 
 func session(t *testing.T) *Session {
 	t.Helper()
-	store := NewStore(StoreOptions{Seed: 1, SessionTTL: lifetime, SweepEvery: time.Minute})
+	store := NewStore(StoreOptions{Seed: storeSeed, SessionTTL: lifetime, SweepEvery: time.Minute})
 	return store.GetOrCreate("one", "10.0.0.1", agent)
 }
 
@@ -158,7 +161,7 @@ func TestStep_FirstAndDouble(t *testing.T) {
 		scenario.Limits{})
 	require.NoError(t, err)
 	sess := session(t)
-	decoy := New(res.Scenarios)
+	decoy := New(res.Scenarios, storeSeed)
 	track, route := decoy.Route(sess, request("/decoy"))
 	require.NotNil(t, track)
 
@@ -179,6 +182,42 @@ func TestStep_FirstAndDouble(t *testing.T) {
 	require.NotNil(t, step)
 	assert.False(t, step.Double)
 	assert.True(t, step.First)
+}
+
+// The seed of the names of a labyrinth is one for the labyrinth in the set: it stands over
+// every session, every state and every visit, it is another for another labyrinth, and it
+// derives from the seed of the run and the identifier of the labyrinth — while the seed of
+// the response goes on changing with the track, the state and the visit.
+func TestStep_SiteSeed(t *testing.T) {
+	res, err := scenario.Check([]scenario.Source{
+		{Name: "one.yaml", Data: []byte("id: one\nname: \"One\"\nroutes:\n  - when: { path: /one }\n    goto: a\n  - when: { path: /one/b }\n    goto: b\nstates:\n  a:\n    body: a\n  b:\n    body: b\n")},
+		{Name: "two.yaml", Data: []byte("id: two\nname: \"Two\"\nroutes:\n  - when: { path: /two }\n    goto: a\nstates:\n  a:\n    body: a\n")},
+	}, scenario.Limits{})
+	require.NoError(t, err)
+	store := NewStore(StoreOptions{Seed: storeSeed, SessionTTL: lifetime, SweepEvery: time.Minute})
+	engine := New(res.Scenarios, store.Seed())
+
+	siteSeeds, responseSeeds := map[string]map[uint64]bool{}, map[uint64]bool{}
+	for _, key := range []string{"first", "second", "third"} {
+		sess := store.GetOrCreate(key, "10.0.0.1", agent)
+		for _, path := range []string{"/one", "/one/b", "/two"} {
+			track, route := engine.Route(sess, request(path))
+			require.NotNil(t, track)
+			for range 3 {
+				step := engine.Step(track, route, request(path))
+				require.NotNil(t, step)
+				if siteSeeds[track.Scenario] == nil {
+					siteSeeds[track.Scenario] = map[uint64]bool{}
+				}
+				siteSeeds[track.Scenario][step.SiteSeed] = true
+				responseSeeds[step.Seed] = true
+			}
+		}
+	}
+	assert.Equal(t, map[uint64]bool{Seed(storeSeed, "site", "one"): true}, siteSeeds["one"],
+		"one seed of the names for the labyrinth, over every session, state and visit")
+	assert.Equal(t, map[uint64]bool{Seed(storeSeed, "site", "two"): true}, siteSeeds["two"], "and another for another labyrinth")
+	assert.Len(t, responseSeeds, 3*3*3, "every step has a seed of the response of its own: three visits, three states, three sessions")
 }
 
 func TestStep_RequestsToATrackTakeTheirStepsOneAfterAnother(t *testing.T) {

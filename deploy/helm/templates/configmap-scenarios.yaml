@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+{{/*
+The set of the tarpit: one file of each labyrinth under its name, mounted at /scenarios by
+the deployment - the value scenarios as a map of a file name to the labyrinth as a block of
+text. The run refuses an empty set: the chart refuses it before anything starts.
+*/}}
+{{- if not .Values.scenarios }}
+{{- fail "scenarios: name at least one labyrinth, a file name to its text" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "succubus.fullname" . }}-scenarios
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "succubus.labels" . | nindent 4 }}
+data:
+{{- range $name, $text := .Values.scenarios }}
+  {{ $name }}: |
+{{ $text | indent 4 }}
+{{- end }}

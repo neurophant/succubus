@@ -48,6 +48,8 @@ else.
 
 {{holds-an-agent}}
 
+{{as-real}}
+
 {{before-you-answer}}
 
 ## Where the labyrinth goes

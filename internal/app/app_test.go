@@ -85,13 +85,18 @@ func TestSignals(t *testing.T) {
 	go func() { served <- Serve(ctx, opts, standing, nil) }()
 
 	// The log names where the tarpit listens, and the seed it drew.
-	var catch string
+	var catch, management string
 	address := regexp.MustCompile(`catch_all="?([^"\s]+)"?`)
+	report := regexp.MustCompile(`management="?([^"\s]+)"?`)
 	require.Eventually(t, func() bool {
-		if found := address.FindStringSubmatch(logs.String()); found != nil {
+		log := logs.String()
+		if found := address.FindStringSubmatch(log); found != nil {
 			catch = found[1]
 		}
-		return catch != ""
+		if found := report.FindStringSubmatch(log); found != nil {
+			management = found[1]
+		}
+		return catch != "" && management != ""
 	}, time.Second, time.Millisecond, "the log of the run:\n%s", func() string { return logs.String() })
 	assert.Regexp(t, `seed=[0-9]+`, logs.String(), "a seed of zero is drawn and printed")
 	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
@@ -128,6 +133,30 @@ func TestSignals(t *testing.T) {
 	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "the standing set stays") }, time.Second, time.Millisecond)
 	assert.Equal(t, "two", get())
 
+	// The listener of the management reloads on a POST on /reload — the same reload: what
+	// loads goes in place of the standing set, with the count in the answer.
+	ask := func() (int, string) {
+		t.Helper()
+		res, err := client.Post("http://"+management+"/reload", "application/json", nil)
+		require.NoError(t, err)
+		out, err := io.ReadAll(res.Body)
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+		return res.StatusCode, string(out)
+	}
+	write(fmt.Sprintf(echo, "four"))
+	status, answer := ask()
+	require.Equal(t, http.StatusOK, status, answer)
+	assert.JSONEq(t, `{"reloaded":true,"scenarios":1}`, answer)
+	require.Equal(t, "four", get())
+
+	// What does not load leaves the standing set in place, and the answer names the error.
+	write(strings.Replace(fmt.Sprintf(echo, "five"), "goto: one", "goto: nowhere", 1))
+	status, answer = ask()
+	require.Equal(t, http.StatusInternalServerError, status, answer)
+	assert.Contains(t, answer, `"error":`)
+	assert.Equal(t, "four", get())
+
 	// A SIGINT ends the run without cutting anything; nobody listens after it.
 	raise(t, syscall.SIGINT)
 	require.NoError(t, <-served)
@@ -135,6 +164,76 @@ func TestSignals(t *testing.T) {
 	_, err = client.Get("http://" + catch + "/echo")
 	require.Error(t, err, "nobody listens any more")
 	goleak.VerifyNone(t)
+}
+
+func TestManagementListen(t *testing.T) {
+	// The default of the configuration stands when no file does and the command line is silent.
+	defaults := config.Default()
+	address, err := ManagementListen(Options{})
+	require.NoError(t, err)
+	assert.Equal(t, defaults.Management.Listen, address)
+
+	// The file names it; the command line stands over the file.
+	file := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(file, []byte("management: { listen: \"127.0.0.1:1\" }\n"), 0o600))
+	address, err = ManagementListen(Options{ConfigPath: file})
+	require.NoError(t, err)
+	assert.Equal(t, "127.0.0.1:1", address)
+	stated := "127.0.0.1:2"
+	address, err = ManagementListen(Options{ConfigPath: file, Management: &stated})
+	require.NoError(t, err)
+	assert.Equal(t, stated, address)
+
+	// A file that does not hold is an error, as it is for a run: an address without a port.
+	require.NoError(t, os.WriteFile(file, []byte("management: { listen: \"127.0.0.1\" }\n"), 0o600))
+	_, err = ManagementListen(Options{ConfigPath: file})
+	require.Error(t, err)
+}
+
+func TestLoad_Demo(t *testing.T) {
+	// The samples embedded in the binary stand as the set, the one that reflects raw among
+	// them: the demo takes it as it is, and the key stands for the run.
+	demo, err := Load(Options{Demo: true})
+	require.NoError(t, err)
+	assert.True(t, demo.Config.RawReflection, "the key of the raw reflection stands for the run")
+	for _, warning := range demo.Warnings {
+		assert.NotEqual(t, "W6", warning.Rule, "no sample is left out")
+	}
+
+	// The demo set is the directory of the samples of the repository, loaded with the key on.
+	raw := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(raw, []byte("raw_reflection: true\n"), 0o600))
+	directory, err := Load(Options{ScenariosDir: filepath.Join("..", "..", "scenarios"), ConfigPath: raw})
+	require.NoError(t, err)
+	ids := func(standing *Standing) []string {
+		var ids []string
+		for _, sc := range standing.Scenarios {
+			ids = append(ids, sc.ID)
+		}
+		return ids
+	}
+	assert.Equal(t, ids(directory), ids(demo))
+
+	notice := DemoNotice(len(demo.Scenarios))
+	assert.Equal(t, "the demo set stands: 8 samples, for a demo and for tests alone", notice)
+}
+
+func TestLoad_EmptySet(t *testing.T) {
+	// A directory without a labyrinth is no set — empty, or holding a file that is no
+	// scenario: a run would answer from nothing, and the error names the two ways to one.
+	_, err := Load(Options{ScenariosDir: t.TempDir()})
+	require.ErrorIs(t, err, errEmptySet)
+	notes := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(notes, "notes.md"), []byte("no labyrinth\n"), 0o600))
+	_, err = Load(Options{ScenariosDir: notes})
+	require.ErrorIs(t, err, errEmptySet)
+
+	// A directory that is not there is named as it is, with the two ways to a set beside it,
+	// and is not taken for an empty set.
+	_, err = Load(Options{ScenariosDir: filepath.Join(t.TempDir(), "no", "such", "directory")})
+	require.ErrorIs(t, err, errNoDir)
+	assert.ErrorContains(t, err, waysToSet)
+	assert.NotErrorIs(t, err, errEmptySet)
 }
 
 func TestDashboardOn(t *testing.T) {

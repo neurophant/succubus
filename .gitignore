@@ -10,12 +10,6 @@
 *.gcno
 *.gcda
 
-# the punchtape zone (never enters commits)
-.punchtape/
-
-# the rules of the agents (the law of the repository for its sessions, never enters commits)
-/AGENTS.md
-
 # handoff working documents (never enter commits)
 /handoffs/
 
@@ -23,27 +17,31 @@
 /plans/
 
 # the preprint and research writing (working documents, never enter commits)
-/paper/
+/research/paper/
 
 # history (the plans and materials that are worked off, never enter commits)
-/history/
+/research/history/
 
 # the runs of the field trial and of the integration tests (never enter commits)
-/experiments/data/*
+/research/experiments/data/*
 # the transcripts and the readings of the coding enter the commits: by them every code of an outcome is checked
-!/experiments/data/coding/
+!/research/experiments/data/coding/
 # the verdict on the isolation of every live run enters the commits, one file in the folder of its run:
 # by it the analysis names every run it names on a clone alone; the rest of the folder stays out
-!/experiments/data/runs/
-/experiments/data/runs/*
-!/experiments/data/runs/*/
-/experiments/data/runs/*/*
-!/experiments/data/runs/*/isolation.txt
+!/research/experiments/data/runs/
+/research/experiments/data/runs/*
+!/research/experiments/data/runs/*/
+/research/experiments/data/runs/*/*
+!/research/experiments/data/runs/*/isolation.txt
+
+# the raw data of the runs of the suite of end to end (never enter commits); the report, the map
+# of coverage and the results they are rendered from enter the commits as the proof
+/research/e2e/data/runs/
 
 # the repository-local uv venv and Python caches
-/.venv/
-/.ruff_cache/
-/.mypy_cache/
+/research/.venv/
+/research/.ruff_cache/
+/research/.mypy_cache/
 __pycache__/
 *.pyc
 

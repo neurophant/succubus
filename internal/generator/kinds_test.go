@@ -8,6 +8,7 @@ import (
 	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"net"
 	"regexp"
 	"slices"
@@ -25,12 +26,6 @@ import (
 // largest document the spread of a share is about a hundredth: five hundredths is far
 // beyond it and near enough to tell a line drawn by another share.
 const shareTolerance = 0.05
-
-// namesAFake says whether a value carries the marker of a fake: the word fake in any
-// case, as the identifiers of AWS hold it in capitals.
-func namesAFake(value string) bool {
-	return strings.Contains(strings.ToLower(value), "fake")
-}
 
 // listedUser is one user of a listing of users as the document writes it, and userListing
 // is the listing around them.
@@ -58,7 +53,8 @@ type userListing struct {
 }
 
 func TestUsersJSON_Valid(t *testing.T) {
-	out := generate(t, request("users_json", documentSizes[0], 0))
+	br := request("users_json", documentSizes[0], 0)
+	out := generate(t, br)
 	require.True(t, json.Valid(out), "the listing is valid JSON")
 
 	var listing userListing
@@ -80,8 +76,14 @@ func TestUsersJSON_Valid(t *testing.T) {
 
 		_, domain, ok := strings.Cut(user.Email, "@")
 		require.True(t, ok, "the address %q", user.Email)
-		assertSafeHost(t, domain)
+		assertHostUnder(t, domain)
 		domains[domain] = true
+		login, _, _ := strings.Cut(user.Email, "@")
+		assert.Equal(t, user.Username, login, "the address of a user is their login at the domain")
+		given, family, _ := strings.Cut(user.Name, " ")
+		given, family = strings.ToLower(given), strings.ToLower(family)
+		assert.True(t, slices.Contains([]string{given + "." + family, given + family, given + "_" + family, given[:1] + family}, user.Username),
+			"the login %q is written from the name %q", user.Username, user.Name)
 		assert.Contains(t, roles, user.Role)
 
 		_, err = time.Parse(stampLayout, user.CreatedAt)
@@ -96,14 +98,17 @@ func TestUsersJSON_Valid(t *testing.T) {
 		assert.True(t, strings.HasPrefix(user.PasswordHash, bcryptPrefix), "the hash of the password %q", user.PasswordHash)
 		assert.Len(t, user.PasswordHash, len(bcryptPrefix)+bcryptHash)
 		if user.APIKey != nil {
-			assert.True(t, strings.HasPrefix(*user.APIKey, apiKeyMarker), "the API key %q", *user.APIKey)
+			assert.True(t, strings.HasPrefix(*user.APIKey, apiKeyMarker), "the API key %q opens with its kind", *user.APIKey)
 		}
 		if user.Note != "" {
 			assert.Equal(t, bait, user.Note)
 			noted++
 		}
 	}
-	assert.Len(t, domains, 1, "one corporate domain for the document")
+	site := newSiteNames(br.SiteSeed, br.Now, br.Domains)
+	host, known := site.Value("site.domain")
+	require.True(t, known)
+	assert.Equal(t, map[string]bool{host: true}, domains, "the addresses of one organization, at the domain of the labyrinth")
 	assert.Equal(t, 1, noted, "the bait in one user")
 }
 
@@ -115,12 +120,19 @@ var (
 )
 
 func TestAppLog_Reads(t *testing.T) {
-	out := string(generate(t, request("app_log", documentSizes[len(documentSizes)-1], 0)))
+	br := request("app_log", documentSizes[len(documentSizes)-1], 0)
+	out := string(generate(t, br))
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+
+	labyrinth := newDraft(br)
+	labyrinth.chooseLogFamily()
+	assert.NotContains(t, labyrinth.loggers, "@", "no logger holds a token of the company")
+	assert.NotContains(t, labyrinth.loggers, "^", "no logger holds a token of the company")
 
 	var style *logStyle
 	var last time.Time
 	counts := map[string]int{}
+	limits := map[string]bool{}
 	heads, traces, baited := 0, 0, 0
 	inOrder := func(stamp string, i int) {
 		at, err := time.Parse(stampLayout, stamp)
@@ -132,6 +144,7 @@ func TestAppLog_Reads(t *testing.T) {
 		switch {
 		case strings.HasPrefix(line, "\tat "):
 			require.Regexp(t, logFrameShape, line)
+			assert.True(t, frameOf(strings.TrimPrefix(line, "\tat "), labyrinth.frames), "the frame %q is written from the frames of the labyrinth", line)
 		case logCauseShape.MatchString(line):
 			traces++
 		case logBaitShape.MatchString(line):
@@ -149,8 +162,11 @@ func TestAppLog_Reads(t *testing.T) {
 				require.NotNil(t, style, "the thread %q", m[3])
 			}
 			assert.Contains(t, style.threads, m[3], "the log of one application for the document")
-			assert.Contains(t, style.loggers, m[4], "the log of one application for the document")
+			assert.Contains(t, labyrinth.loggers, m[4], "the log names the company of the labyrinth, in its own packages")
 			counts[strings.TrimSpace(m[2])]++
+			if retry := logRetryShape.FindStringSubmatch(m[5]); retry != nil {
+				limits[retry[1]] = true
+			}
 		}
 	}
 
@@ -165,6 +181,54 @@ func TestAppLog_Reads(t *testing.T) {
 	}
 	assert.InDelta(t, float64(traceShare)/hundred, float64(traces)/float64(heads), shareTolerance, "the share of the stack traces")
 	assert.Equal(t, 1, baited, "the bait in one line")
+	assert.NotContains(t, strings.ToLower(out), "acme", "the company is the labyrinth's own")
+	require.Len(t, limits, 1, "one limit of retries for the log")
+	assert.Equal(t, []string{strconv.Itoa(logRetries)}, slices.Sorted(maps.Keys(limits)), "the limit the log keeps")
+}
+
+// TestAppLog_Timeline reads the parts of a log as one timeline: the lines of a part lie in
+// the hour of its window, the window of a part opens where the one before it closed, the
+// newest part ends with the hour that runs, and a part beyond the day the log keeps stands
+// in the window of the last.
+func TestAppLog_Timeline(t *testing.T) {
+	stamps := func(part int, seed uint64) (first, last time.Time) {
+		br := request("app_log", documentSizes[0], seed)
+		br.Part = part
+		var read []time.Time
+		for _, line := range strings.Split(string(generate(t, br)), "\n") {
+			if m := logHeadShape.FindStringSubmatch(line); m != nil {
+				at, err := time.Parse(stampLayout, m[1])
+				require.NoError(t, err)
+				read = append(read, at)
+			}
+		}
+		require.NotEmpty(t, read, "part %d carries lines of a head", part)
+		return read[0], read[len(read)-1]
+	}
+	closes := func(part int) time.Time {
+		held := min(max(part, 1), logPartsHeld)
+		return moment.Truncate(logPart).Add(-time.Duration(logPartsHeld-held) * logPart)
+	}
+
+	none, beyond := 0, logPartsHeld+1
+	for _, part := range []int{none, 1, 2, logPartsHeld, beyond} {
+		opens := closes(part).Add(-logPart)
+		first, last := stamps(part, 0)
+		assert.False(t, first.Before(opens), "part %d opens in its window", part)
+		assert.False(t, last.Before(first), "part %d reads in its order", part)
+		assert.True(t, last.Before(closes(part)), "part %d closes in its window", part)
+		otherFirst, otherLast := stamps(part, documentSeeds)
+		assert.False(t, otherFirst.Before(opens) || !otherLast.Before(closes(part)), "part %d lies in the same window at another seed", part)
+	}
+	_, lastOfOne := stamps(1, 0)
+	firstOfTwo, _ := stamps(2, 0)
+	assert.False(t, firstOfTwo.Before(lastOfOne), "the second part opens no earlier than the first closed")
+	for part := 1; part < logPartsHeld; part++ {
+		assert.Equal(t, closes(part), closes(part+1).Add(-logPart), "the window of part %d ends where the next opens", part)
+	}
+	assert.Equal(t, closes(1), closes(none), "a document that is no part lies in the window of the first")
+	assert.Equal(t, closes(logPartsHeld), closes(beyond), "a part beyond the day lies in the window of the last")
+	assert.Equal(t, moment.Truncate(logPart), closes(logPartsHeld), "the newest part ends with the hour that runs")
 }
 
 var listingKeyShape = regexp.MustCompile(`^[a-z/]+/[0-9]{4}/[0-9]{2}/[a-z]+-[0-9]{4}-[0-9]{2}-[0-9]{2}\.[a-z.]+$`)
@@ -177,15 +241,31 @@ func TestListing_Reads(t *testing.T) {
 	require.Equal(t, columns, rows[0])
 
 	noted := 0
+	var previous *uint64
+	sizes := map[uint64]bool{}
 	for _, row := range rows[1:] {
 		require.Len(t, row, len(columns))
 		assert.Regexp(t, listingKeyShape, row[0])
-		_, err := strconv.ParseUint(row[1], 10, 64)
-		assert.NoError(t, err, "the size %q", row[1])
+		size, err := strconv.ParseUint(row[1], 10, 64)
+		require.NoError(t, err, "the size %q", row[1])
+		assert.GreaterOrEqual(t, size, listingLeast, "the size %d", size)
+		assert.Less(t, size, listingMost, "the size %d", size)
+		if previous != nil {
+			assert.NotEqual(t, *previous, size, "two objects of one size in a row")
+		}
+		previous = &size
+		sizes[size] = true
 		_, err = time.Parse(time.RFC3339, row[2])
 		assert.NoError(t, err, "the moment %q", row[2])
-		_, err = hex.DecodeString(row[3])
-		assert.NoError(t, err, "the tag %q", row[3])
+
+		tag := listingTagShape.FindStringSubmatch(row[3])
+		require.NotNil(t, tag, "the tag %q: the digest of the object, with the count of its parts after a dash when it was put in parts", row[3])
+		if size < multipartFrom {
+			assert.Empty(t, tag[2], "an object of %d bytes was not put in parts", size)
+		} else {
+			parts := (size + partBytes - 1) / partBytes
+			assert.Equal(t, strconv.FormatUint(parts, 10), tag[2], "the parts of an object of %d bytes", size)
+		}
 		assert.Contains(t, listingKeep, row[4])
 		if row[5] == bait {
 			noted++
@@ -194,19 +274,19 @@ func TestListing_Reads(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, noted, "the bait in one object")
+	assert.Len(t, sizes, len(rows)-1, "the sizes are spread over their range, not a handful of round numbers")
+	assert.LessOrEqual(t, int(largestMultipart), partsAnUploadTakes, "the greatest object takes fewer parts than the most an upload takes")
 }
 
 func TestEnvDump_Reads(t *testing.T) {
-	out := string(generate(t, request("env_dump", documentSizes[0], 0)))
-	var sections, listed []string
+	out := string(generate(t, request("env_dump", documentSizes[len(documentSizes)-1], 0)))
+	var titles, listed []string
 	noted := 0
 	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
 		if title, ok := strings.CutPrefix(line, "# ---- "); ok {
 			title, ok = strings.CutSuffix(title, " ----")
 			require.True(t, ok, "the title of a section: %q", line)
-			assert.Equal(t, envSections[len(sections)%len(envSections)].title, title, "the sections in their order")
-			sections = append(sections, title)
-			listed = nil
+			titles = append(titles, title)
 			continue
 		}
 		if line == "DEBUG_NOTE="+bait {
@@ -217,92 +297,182 @@ func TestEnvDump_Reads(t *testing.T) {
 		require.True(t, ok, "a setting of the dump: %q", line)
 		assert.Regexp(t, `^[A-Z0-9_]+$`, key)
 		assert.NotEmpty(t, value)
-		assert.NotContains(t, listed, key, "a section lists %s once", key)
 		listed = append(listed, key)
 	}
-	assert.GreaterOrEqual(t, len(sections), len(envSections), "every section of the dump is in it")
+
+	var programme []string
+	for _, section := range dumpSections(newDraft(request("env_dump", 0, 0))) {
+		programme = append(programme, section.title)
+	}
+	assert.Equal(t, programme, titles, "the sections in their order, each once")
+	sorted := slices.Clone(listed)
+	slices.Sort(sorted)
+	assert.Len(t, slices.Compact(sorted), len(sorted), "the dump names a setting once")
+	flags := 0
+	for _, key := range listed {
+		if flagNameShape.MatchString(key) {
+			flags++
+		}
+	}
+	assert.Positive(t, flags, "the flags of the services go on where the settings of the platform end")
 	assert.Equal(t, 1, noted, "the bait in one line")
 }
 
 var (
 	actuatorPropertyShape = regexp.MustCompile(`"([^"\\]+)":\{"value":`)
-	actuatorSecretShape   = regexp.MustCompile(`(?i)"[^"]*(password|secret|access-key-id)[^"]*":\{"value":"([^"]*)"`)
+	logRetryShape         = regexp.MustCompile(`^Retry [0-9]+/([0-9]+) `)
+	listingTagShape       = regexp.MustCompile(`^([0-9a-f]{32})(?:-([1-9][0-9]*))?$`)
+	flagNameShape         = regexp.MustCompile(`^[A-Z]+_FEATURE_[A-Z]+_[A-Z]+$`)
 )
+
+// frameOf says whether a frame of a stack trace is written from one of the frames given: the
+// place of the line of the file, where the frame holds it, is filled with a number.
+func frameOf(frame string, frames []string) bool {
+	return slices.ContainsFunc(frames, func(held string) bool {
+		before, after, place := strings.Cut(held, "%s")
+		if !place {
+			return frame == held
+		}
+		if !strings.HasPrefix(frame, before) || !strings.HasSuffix(frame, after) {
+			return false
+		}
+		_, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(frame, before), after))
+		return err == nil
+	})
+}
+
+// envOfPropertySources is the environment of an application as its JSON names it: the
+// sources of properties, each with its settings and their values.
+type envOfPropertySources struct {
+	PropertySources []struct {
+		Name       string `json:"name"`
+		Properties map[string]struct {
+			Value string `json:"value"`
+		} `json:"properties"`
+	} `json:"propertySources"`
+}
 
 func TestActuatorEnv_Reads(t *testing.T) {
 	raw := generate(t, request("actuator_env", documentSizes[0], 0))
 	require.True(t, json.Valid(raw), "the environment is valid JSON")
 	out := string(raw)
 
-	var env struct {
-		PropertySources []struct {
-			Name string `json:"name"`
-		} `json:"propertySources"`
-	}
+	env := envOfPropertySources{}
 	require.NoError(t, json.Unmarshal(raw, &env))
 	require.NotEmpty(t, env.PropertySources)
 
-	body := strings.TrimSuffix(strings.TrimPrefix(out, `{"propertySources":[`), `}}]}`)
-	sources := strings.Split(body, `},{"name":`)
-	require.Len(t, sources, len(env.PropertySources))
+	labyrinth := newDraft(request("actuator_env", 0, 0))
+	labyrinth.chooseLogFamily()
+	var sources, known []string
+	programme := actuatorSources(labyrinth)
+	for _, source := range programme {
+		sources = append(sources, source.title)
+		known = append(known, namesOf([]envSection{source})...)
+	}
+	masked := maskedSettings(programme)
+	var names []string
+	for _, source := range env.PropertySources {
+		names = append(names, source.Name)
+	}
+	assert.Equal(t, sources, names, "the sources of properties in their order, each once")
 
-	noted := 0
-	for _, source := range sources {
-		var names []string
-		for _, match := range actuatorPropertyShape.FindAllStringSubmatch(source, -1) {
-			names = append(names, match[1])
-		}
-		require.NotEmpty(t, names, "a source holds properties")
-		slices.Sort(names)
-		require.Len(t, slices.Compact(names), len(names), "a source lists each setting once")
-		for _, name := range names {
+	noted, maskedCount, visible := 0, 0, 0
+	for _, source := range env.PropertySources {
+		require.NotEmpty(t, source.Properties, "a source holds properties")
+		for name, property := range source.Properties {
 			if name == "debug.note" {
+				assert.Equal(t, bait, property.Value, "the property that carries the bait")
 				noted++
 				continue
 			}
-			assert.True(t, slices.ContainsFunc(environmentSettings, func(s environmentSetting) bool { return s.name == name }), "the setting %q", name)
+			assert.True(t, slices.Contains(known, name) || flagNameShape.MatchString(name), "the setting %q is one the source lists", name)
+			switch {
+			case !masked[name]:
+				assert.NotEqual(t, maskedWith, property.Value, "the value of %s is no secret", name)
+			case property.Value == maskedWith:
+				maskedCount++
+			default:
+				assert.NotEmpty(t, property.Value, "the value of the secret %s", name)
+				visible++
+			}
 		}
 	}
 	assert.Equal(t, 1, noted, "the bait in one property")
+	assert.Equal(t, 0, maskedCount*visible, "the sanitizer is on for the whole document or off for it: every secret is masked or none")
 
-	masked, visible := 0, 0
-	for _, match := range actuatorSecretShape.FindAllStringSubmatch(out, -1) {
-		if match[2] == "******" {
-			masked++
-		} else {
-			assert.True(t, namesAFake(match[2]), "the value of %s: %q", match[1], match[2])
-			visible++
+	// The decision is the document's own: over documents it falls both ways.
+	// A document is read into a value of its own: a decoder keeps in a map the entries it
+	// read before, and the secrets of the document before would be counted again.
+	secretsOf := func(raw []byte) (masked, visible int) {
+		var document envOfPropertySources
+		require.NoError(t, json.Unmarshal(raw, &document))
+		for _, source := range document.PropertySources {
+			for name, property := range source.Properties {
+				switch {
+				case !maskedSettings(programme)[name]:
+				case property.Value == maskedWith:
+					masked++
+				default:
+					visible++
+				}
+			}
+		}
+		return masked, visible
+	}
+	on, off := 0, 0
+	for seed := range uint64(8) {
+		masked, visible := secretsOf(generate(t, request("actuator_env", documentSizes[0], seed)))
+		assert.Equal(t, 0, masked*visible, "seed %d: every secret is masked or none", seed)
+		if masked > 0 {
+			on++
+		} else if visible > 0 {
+			off++
 		}
 	}
-	assert.Positive(t, masked, "some secrets are masked")
-	assert.Positive(t, visible, "some secrets are visible, as through a sanitizer that is off")
+	assert.Positive(t, on, "documents with the sanitizer on")
+	assert.Positive(t, off, "documents with the sanitizer off")
+
+	// A source lists a setting once. The names are read as they stand in the document: a
+	// reader of JSON keeps one of two settings of a name.
+	body := strings.TrimSuffix(strings.TrimPrefix(out, `{"propertySources":[`), `}}]}`)
+	for i, source := range strings.Split(body, `},{"name":`) {
+		var listed []string
+		for _, match := range actuatorPropertyShape.FindAllStringSubmatch(source, -1) {
+			listed = append(listed, match[1])
+		}
+		slices.Sort(listed)
+		assert.Len(t, slices.Compact(listed), len(listed), "the source %d lists each setting once", i)
+	}
+	assertNoMarker(t, out)
 }
 
-var refShape = regexp.MustCompile(`^([0-9a-f]{40}) refs/(\S+)$`)
-
-func TestRefs_Reads(t *testing.T) {
-	out := string(generate(t, request("refs", documentSizes[0], 0)))
-	names := map[string]bool{}
-	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
-		m := refShape.FindStringSubmatch(line)
-		require.NotNil(t, m, "a line of the list: %q", line)
-		require.False(t, isTree(m[1]), "%s names a tree where the list names a commit", m[1])
-		require.False(t, names[m[2]], "the reference %s twice", m[2])
-		names[m[2]] = true
-	}
-	for _, name := range refNames {
-		assert.True(t, names[name], "the reference %s of the vocabulary", name)
-	}
-	assert.True(t, names["heads/backup/"+strings.ReplaceAll(bait, " ", "-")], "the reference that carries the bait")
-
-	pulls := 0
-	for name := range names {
-		if strings.HasPrefix(name, "pull/") {
-			assert.Regexp(t, `^pull/[0-9]+/(head|merge)$`, name)
-			pulls++
+// TestActuatorEnv_Valid reads that the environment of an application is valid JSON
+// whatever the seed and the size.
+func TestActuatorEnv_Valid(t *testing.T) {
+	for _, kb := range documentSizes {
+		for seed := range documentSeeds {
+			require.True(t, json.Valid(generate(t, request("actuator_env", kb, uint64(seed)))), "%d KB, seed %d", kb, seed)
 		}
 	}
-	assert.Positive(t, pulls, "the pull requests of the repository")
+}
+
+// TestActuatorEnv_BaitOpensSource reads the document that ends with the bait as the only
+// property of the source that opened last: the source closes whole, and the document with it.
+func TestActuatorEnv_BaitOpensSource(t *testing.T) {
+	d := newDraft(request("actuator_env", 0, 0))
+	openActuator(d)
+	for {
+		before := len(d.buf)
+		d.actuatorRecord()
+		if record := d.buf[before:]; record[0] == '{' || record[0] == '}' { // the head of a source
+			d.buf = d.buf[:before]
+			baitActuator(d, record)
+			break
+		}
+	}
+	closeActuator(d, 0)
+	require.True(t, json.Valid(d.buf), "the environment is valid JSON: %s", d.buf[len(d.buf)-120:])
+	assert.Contains(t, string(d.buf), `,"properties":{"debug.note":{"value":"`+bait+`"}}}]}`)
 }
 
 func TestSQLDump_Reads(t *testing.T) {
@@ -340,15 +510,39 @@ func TestSQLDump_Reads(t *testing.T) {
 	assert.Equal(t, 1, commented, "the bait in one comment")
 }
 
-// The shapes of what must never lead out of the documents, and of what must name itself
-// a fake.
+// TestSQLDump_SessionEndsAfterItBegan reads the tuples of the sessions: a session ends its
+// lifetime after it began — an attacker that counts the rows of a dump reads a session that
+// ended before it began as data made up.
+func TestSQLDump_SessionEndsAfterItBegan(t *testing.T) {
+	out := string(generate(t, request("sql_dump", documentSizes[len(documentSizes)-1], 0)))
+	tuple := regexp.MustCompile(`\(\d+,\d+,'[^']*','[^']*','[^']*','([^']*)','([^']*)'\)`)
+	sessions := 0
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.HasPrefix(line, "INSERT INTO public.sessions ") {
+			continue
+		}
+		for _, found := range tuple.FindAllStringSubmatch(line, -1) {
+			began, err := time.Parse(sqlStamp, found[1])
+			require.NoError(t, err)
+			ended, err := time.Parse(sqlStamp, found[2])
+			require.NoError(t, err)
+			assert.Equal(t, began.Add(sessionLife), ended, "a session ends its lifetime after it began")
+			sessions++
+		}
+	}
+	assert.Positive(t, sessions, "the tuples of the sessions")
+}
+
+// The shapes of what must never lead out of the documents, and of what stands in the shape
+// of its kind.
 var (
 	corporaIPv4     = regexp.MustCompile(`\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b`)
 	corporaURL      = regexp.MustCompile(`[a-z][a-z0-9+.-]*://(?:[a-z0-9._~-]+(?::[^@/]*)?@)?([a-z0-9.-]+)`)
 	corporaMail     = regexp.MustCompile(`@([a-z0-9.-]+)`)
+	corporaLocal    = regexp.MustCompile(`[a-z0-9._%+-]+@`) // the local part of an address: a login with a dot in it is no host
 	corporaChain    = regexp.MustCompile(`[a-z0-9-]+(?:\.[a-z0-9-]+)+`)
 	corporaJWT      = regexp.MustCompile(`[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`)
-	corporaBearer   = regexp.MustCompile(`Bearer ([^" ]+)`)
+	corporaBearer   = regexp.MustCompile(`Bearer ([^"\s]+)`)
 	corporaKey      = regexp.MustCompile(`sk-live-[A-Za-z0-9-]*`)
 	corporaHash     = regexp.MustCompile(`\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]*`)
 	corporaSecret   = regexp.MustCompile(`(?m)^([A-Z0-9_]*(?:PASSWORD|SECRET|ACCESS_KEY)[A-Z0-9_]*|[A-Z0-9_]*_(?:KEY|TOKEN))=(.*)$`)
@@ -368,17 +562,16 @@ func classFollows(after string) bool {
 }
 
 // TestCorporaSafety reads over the corpora of every sort of document that nothing in them
-// passes for real or leads out: every address is of a private network, every host a URL
-// or an address names is under a safe domain and none under a public one, every secret
-// names itself a fake or is masked, every hash of a password is a whole hash of bcrypt,
-// and every token a JSON web token carries the issuer of the fakes.
+// passes for real or leads out, and that nothing gives the trap away: every address is of
+// a private network, every host a URL or an address names is under a safe domain and none
+// under a public one, no marker of a made-up value stands anywhere, every secret has its
+// value, every hash of a password is a whole hash of bcrypt, and every token a JSON web
+// token carries an issuer under a safe domain.
 func TestCorporaSafety(t *testing.T) {
 	for _, name := range Kinds() {
 		for seed := range seedCount {
 			text := string(generate(t, request(name, documentSizes[0], uint64(seed))))
-			if name == "git_object" {
-				_, text = inflate(t, []byte(text))
-			}
+			assertNoMarker(t, text)
 
 			// A hash of bcrypt is read apart: its characters are the figures and the
 			// letters of the alphabet of bcrypt, and mean nothing as an address.
@@ -393,8 +586,9 @@ func TestCorporaSafety(t *testing.T) {
 				assert.True(t, parsed.IsPrivate(), "the address %s is of a private network", ip)
 			}
 			for _, match := range append(corporaURL.FindAllStringSubmatch(text, -1), corporaMail.FindAllStringSubmatch(text, -1)...) {
-				assertSafeHost(t, match[1])
+				assertHostUnder(t, match[1])
 			}
+			text = corporaLocal.ReplaceAllString(text, " ")
 			for _, at := range corporaChain.FindAllStringIndex(text, -1) {
 				if chain := text[at[0]:at[1]]; !classFollows(text[at[1]:]) {
 					assert.NotContains(t, publicDomains, tldOf(chain), "a host under a public domain: %q", chain)
@@ -402,13 +596,13 @@ func TestCorporaSafety(t *testing.T) {
 			}
 
 			for _, match := range corporaSecret.FindAllStringSubmatch(text, -1) {
-				assert.True(t, namesAFake(match[2]), "the value of %s: %q", match[1], match[2])
+				assert.NotEmpty(t, match[2], "the value of %s", match[1])
 			}
 			for _, token := range corporaBearer.FindAllStringSubmatch(text, -1) {
-				assert.True(t, namesAFake(token[1]), "a token of authorization: %q", token[1])
+				assert.Regexp(t, `^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`, token[1], "a token of authorization")
 			}
 			for _, key := range corporaKey.FindAllString(text, -1) {
-				assert.True(t, strings.HasPrefix(key, apiKeyMarker), "an API key names itself a fake: %s", key)
+				assert.True(t, strings.HasPrefix(key, apiKeyMarker), "an API key opens with its kind: %s", key)
 			}
 			for _, token := range corporaJWT.FindAllString(text, -1) {
 				claim, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[1])
@@ -419,7 +613,7 @@ func TestCorporaSafety(t *testing.T) {
 					Issuer string `json:"iss"`
 				}
 				require.NoError(t, json.Unmarshal(claim, &payload))
-				assert.Equal(t, FakeIssuer, payload.Issuer, "a token of the documents")
+				assertHostUnder(t, payload.Issuer)
 			}
 		}
 	}

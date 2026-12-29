@@ -44,6 +44,7 @@ func dialled(t *testing.T, url, path string) *websocket.Conn {
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(url, "http")+path, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.CloseNow() })
+	dumping.dial(path)
 	return conn
 }
 
@@ -55,6 +56,7 @@ func next(t *testing.T, client *websocket.Conn) string {
 	kind, data, err := client.Read(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, websocket.MessageText, kind)
+	dumping.message(string(data))
 	return string(data)
 }
 

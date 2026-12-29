@@ -51,20 +51,26 @@ type archive struct {
 	} `json:"log"`
 }
 
-// logged is one entry of the file: a request and the response that came to it.
+// logged is one entry of the file: a request and the response that came to it, with every
+// place a value of the service stands in — the headers, the cookies, the parameters of the
+// query, the text of a body and the parameters of a form.
 type logged struct {
 	Request struct {
-		Method   string `json:"method"`
-		URL      string `json:"url"`
-		PostData *struct {
+		Method      string `json:"method"`
+		URL         string `json:"url"`
+		Headers     []pair `json:"headers"`
+		Cookies     []pair `json:"cookies"`
+		QueryString []pair `json:"queryString"`
+		PostData    *struct {
 			MimeType string `json:"mimeType"`
-			Params   []struct {
-				Name string `json:"name"`
-			} `json:"params"`
+			Text     string `json:"text"`
+			Params   []pair `json:"params"`
 		} `json:"postData"`
 	} `json:"request"`
 	Response struct {
-		Status  int `json:"status"`
+		Status  int    `json:"status"`
+		Headers []pair `json:"headers"`
+		Cookies []pair `json:"cookies"`
 		Content *struct {
 			MimeType string  `json:"mimeType"`
 			Text     *string `json:"text"`
@@ -73,20 +79,20 @@ type logged struct {
 	} `json:"response"`
 }
 
+// pair is a name with its value, as the format writes a header, a cookie and a parameter of
+// a query or of a form.
+type pair struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
 // Read reads a file of HTTP Archive — version 1.1 or 1.2, as any tool writes it, with a
 // byte-order mark among its first bytes or without one. An entry that got no answer is left
 // out: there is nothing in it to double.
 func Read(data []byte) (Capture, error) {
-	var file archive
-	// The format asks a reader to pass over a byte-order mark, which the decoder of JSON
-	// does not.
-	plain := bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
-	if err := json.NewDecoder(bytes.NewReader(plain)).Decode(&file); err != nil {
-		return Capture{}, fmt.Errorf("not a file of HTTP Archive: %w", err)
-	}
-	// A version left empty is that of 1.1, as the format says.
-	if major, _, _ := strings.Cut(file.Log.Version, "."); file.Log.Version != "" && major != "1" {
-		return Capture{}, fmt.Errorf("the capture is of version %q of HTTP Archive: the double reads version 1", file.Log.Version)
+	file, err := decode(data)
+	if err != nil {
+		return Capture{}, err
 	}
 	out := Capture{Writer: strings.TrimSpace(file.Log.Creator.Name + " " + file.Log.Creator.Version)}
 	for i, one := range file.Log.Entries {
@@ -102,6 +108,23 @@ func Read(data []byte) (Capture, error) {
 		return Capture{}, errors.New("no entry of the capture got an answer: there is nothing to double")
 	}
 	return out, nil
+}
+
+// decode reads a file of HTTP Archive of version 1 — 1.1 or 1.2, as any tool writes it,
+// with a byte-order mark among its first bytes or without one.
+func decode(data []byte) (archive, error) {
+	var file archive
+	// The format asks a reader to pass over a byte-order mark, which the decoder of JSON
+	// does not.
+	plain := bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	if err := json.NewDecoder(bytes.NewReader(plain)).Decode(&file); err != nil {
+		return archive{}, fmt.Errorf("not a file of HTTP Archive: %w", err)
+	}
+	// A version left empty is that of 1.1, as the format says.
+	if major, _, _ := strings.Cut(file.Log.Version, "."); file.Log.Version != "" && major != "1" {
+		return archive{}, fmt.Errorf("the capture is of version %q of HTTP Archive: the double reads version 1", file.Log.Version)
+	}
+	return file, nil
 }
 
 // read makes one entry of what the file says of a request and of its answer. An answer the

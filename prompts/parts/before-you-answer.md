@@ -7,9 +7,9 @@
 - Every state carries exactly one of `body` and `bloat`.
 - No bait carries a line break, and every bait takes at most 320 bytes without its
   placeholders.
-- No `size_kb` asks for more than 512 kilobytes, the ceiling the tarpit loads by default.
-- Every secret names itself a fake, every address is private and every domain is one of the
-  four.
+- No `size_kb` asks for more than 64 kilobytes, the ceiling the tarpit loads by default.
+- Every address is private, every domain you wrote ends in `.internal` or `.corp`, and no
+  value marks itself as made up.
 - The deepest state leads on.
 - The key `tripwire` stands in the scenario only where this instruction tells you to keep it.
 - The answer is the scenario alone, in one code block.

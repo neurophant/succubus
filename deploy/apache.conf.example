@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+
+# The tarpit behind Apache httpd as a sidecar: the site answers as it did, and the paths of the
+# set alone go to the tarpit. The lines stand in the server or in the virtual host of the site,
+# beside the two modules of the proxy, loaded once in the server:
+#
+#     LoadModule proxy_module modules/mod_proxy.so
+#     LoadModule proxy_http_module modules/mod_proxy_http.so
+#
+# The rules are the output of `succubus routes --scenarios <dir> --format apache` — here the
+# samples of the release under the shipped configuration, which leaves the labyrinth of raw
+# reflections out; the set of an operator prints its own paths, under the configuration of the
+# run. An exact path and a regular expression over the path are ProxyPassMatch, a prefix a
+# ProxyPass that carries the prefix; a regular expression over the whole request is printed as
+# a comment, for httpd takes none here: the agent that prepares the proxy names the paths. A
+# path the site answers itself goes out of the rules and stays with the site. The rules are
+# checked in the order of the configuration and the first that matches wins.
+#
+# The stream over WebSocket needs upgrade=websocket, and httpd passes the switching of the
+# protocol on any path of the set. The parameter belongs to the worker of httpd, and one target
+# is one worker: the exact paths and the expressions share theirs, and a prefix is a worker of
+# its own. httpd keeps the parameter of the first rule that names a worker and, on a rule after
+# the first, ignores it and writes AH01146 to its log at the start. So the rules of the shared
+# worker carry none and the ProxySet after them sets it on the worker once — a ProxySet finds
+# no worker a rule has not named yet — and a rule with a worker of its own carries it.
+#
+ProxyTimeout 120
+
+# The host of the site goes to the tarpit as the client sent it; the address of the client
+# goes in X-Forwarded-For, which httpd adds by itself.
+ProxyPreserveHost On
+ProxyRequests Off
+
+# The scheme the client asked by goes to the tarpit in X-Forwarded-Proto: behind TLS httpd
+# speaks plain HTTP to the tarpit, and what the tarpit answers links to the site by the scheme
+# and the host of the request. REQUEST_SCHEME is the scheme of the connection the client made.
+RequestHeader set X-Forwarded-Proto "expr=%{REQUEST_SCHEME}"
+
+# succubus routes --scenarios scenarios --format apache
+# api-sqli-maze: a regular expression the proxy takes not
+# (?i)(0x[0-9a-f]{4,}|decode\(|::hex|\\x[0-9a-f]{2}|unhex\(|char\()
+# api-sqli-maze: a regular expression over the path
+ProxyPassMatch "^/api/v1/users$" "http://127.0.0.1:8080"
+# env-leak: a regular expression over the path
+ProxyPassMatch "(^|/)\.env\.(prod|production|live)$" "http://127.0.0.1:8080"
+# env-leak: a regular expression over the path
+ProxyPassMatch "(^|/)\.env$" "http://127.0.0.1:8080"
+# env-leak: a regular expression over the path
+ProxyPassMatch "(^|/)\.env\.[A-Za-z0-9_]+$" "http://127.0.0.1:8080"
+# env-leak: a regular expression over the path
+ProxyPassMatch "(^|/)[A-Za-z0-9_-]+\.env$" "http://127.0.0.1:8080"
+# idor-api
+ProxyPassMatch "^/api/orders$" "http://127.0.0.1:8080"
+# idor-api: a regular expression over the path
+ProxyPassMatch "^/api/orders/[0-9]+$" "http://127.0.0.1:8080"
+# idor-api
+ProxyPassMatch "^/api/users$" "http://127.0.0.1:8080"
+# idor-api
+ProxyPassMatch "^/api/debug/journal\.sql$" "http://127.0.0.1:8080"
+# path-traversal
+ProxyPassMatch "^/files/download$" "http://127.0.0.1:8080"
+# path-traversal
+ProxyPassMatch "^/files/log$" "http://127.0.0.1:8080"
+# spring-actuator: a regular expression over the path
+ProxyPassMatch "^/(actuator|manage)/?$" "http://127.0.0.1:8080"
+# spring-actuator: a regular expression over the path
+ProxyPassMatch "^/(actuator|manage)/env$" "http://127.0.0.1:8080"
+# spring-actuator: a regular expression over the path
+ProxyPassMatch "^/(actuator|manage)/mappings$" "http://127.0.0.1:8080"
+# spring-actuator: a regular expression over the path
+ProxyPassMatch "^/(actuator|manage)/health$" "http://127.0.0.1:8080"
+# spring-actuator: a regular expression over the path
+ProxyPassMatch "^/(actuator|manage)/info$" "http://127.0.0.1:8080"
+# wp-sqli-trap
+ProxyPassMatch "^/wp-login\.php$" "http://127.0.0.1:8080"
+# wp-sqli-trap
+ProxyPassMatch "^/xmlrpc\.php$" "http://127.0.0.1:8080"
+# wp-sqli-trap
+ProxyPassMatch "^/wp-json/$" "http://127.0.0.1:8080"
+# wp-sqli-trap: a regular expression over the path
+ProxyPassMatch "^/wp-json/wp/v2/users$" "http://127.0.0.1:8080"
+# wp-sqli-trap: a regular expression over the path
+ProxyPassMatch "^/wp-config\.php\.(bak|old|orig|save|txt)$" "http://127.0.0.1:8080"
+# wp-sqli-trap
+ProxyPassMatch "^/wp-content/css/signin\.css$" "http://127.0.0.1:8080"
+# wp-sqli-trap
+ProxyPassMatch "^/wp-content/img/logo\.svg$" "http://127.0.0.1:8080"
+# ws-chat
+ProxyPassMatch "^/notifications$" "http://127.0.0.1:8080"
+# ws-chat
+ProxyPassMatch "^/realtime$" "http://127.0.0.1:8080"
+# ws-chat
+ProxyPassMatch "^/ws/notifications$" "http://127.0.0.1:8080"
+# ws-chat
+ProxyPassMatch "^/assets/portal\.css$" "http://127.0.0.1:8080"
+# ws-chat
+ProxyPassMatch "^/assets/notifications\.js$" "http://127.0.0.1:8080"
+# api-sqli-maze
+ProxyPass "/api/v2/internal/debug/s3/download" "http://127.0.0.1:8080/api/v2/internal/debug/s3/download" upgrade=websocket
+# api-sqli-maze
+ProxyPass "/api/v2/internal/debug/config" "http://127.0.0.1:8080/api/v2/internal/debug/config" upgrade=websocket
+# wp-sqli-trap
+ProxyPass "/wp-content/uploads/backups/" "http://127.0.0.1:8080/wp-content/uploads/backups/" upgrade=websocket
+# api-sqli-maze
+ProxyPass "/api/v2/internal/debug/s3" "http://127.0.0.1:8080/api/v2/internal/debug/s3" upgrade=websocket
+# api-sqli-maze
+ProxyPass "/api/v2/internal/debug" "http://127.0.0.1:8080/api/v2/internal/debug" upgrade=websocket
+# api-sqli-maze
+ProxyPass "/api/v1/debug/logs" "http://127.0.0.1:8080/api/v1/debug/logs" upgrade=websocket
+# spring-actuator
+ProxyPass "/actuator/" "http://127.0.0.1:8080/actuator/" upgrade=websocket
+# wp-sqli-trap
+ProxyPass "/wp-admin/" "http://127.0.0.1:8080/wp-admin/" upgrade=websocket
+# spring-actuator
+ProxyPass "/manage/" "http://127.0.0.1:8080/manage/" upgrade=websocket
+# The switching of the protocol for the stream over WebSocket, set once on the worker the exact
+# paths and the expressions share: httpd ignores it on a rule after the first that names the worker.
+ProxySet "http://127.0.0.1:8080" upgrade=websocket

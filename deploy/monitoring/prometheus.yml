@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+
+# Prometheus reads the exposition of the management of the tarpit — the listener on the loopback
+# of the host, where the file of compose stands — and judges the rules of alerts.yml every two
+# seconds: the alarm of a double fires within a scrape and an evaluation of each. An alarm goes
+# to Alertmanager on the loopback.
+global:
+  scrape_interval: 2s
+  evaluation_interval: 2s
+
+rule_files:
+  - alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["127.0.0.1:9093"]
+
+scrape_configs:
+  - job_name: succubus
+    static_configs:
+      - targets: ["127.0.0.1:9091"]

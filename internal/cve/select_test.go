@@ -48,7 +48,7 @@ func TestCVE_Select(t *testing.T) {
 		// Of one moment, the greater identifier comes first; a record with no date stands last.
 		assert.Equal(t, []string{"CVE-2999-1000", "CVE-2999-12007", "CVE-2999-0002", "CVE-2999-0003", "CVE-2999-0001", "CVE-2999-1001"}, ids(rows))
 		// The skeletons of the weaknesses of each record, and whether the catalog names it.
-		assert.Equal(t, []string{"-", "git-leak, env-leak, idor-api", "path-traversal", "xss-search", "rest-sqli, cms-sqli", "rest-sqli, cms-sqli"},
+		assert.Equal(t, []string{"-", "env-leak, idor-api", "path-traversal", "xss-search", "rest-sqli, cms-sqli", "rest-sqli, cms-sqli"},
 			[]string{join(rows[0].Skeletons), join(rows[1].Skeletons), join(rows[2].Skeletons), join(rows[3].Skeletons), join(rows[4].Skeletons), join(rows[5].Skeletons)})
 		assert.Equal(t, []bool{false, false, true, true, false, false},
 			[]bool{rows[0].KEV, rows[1].KEV, rows[2].KEV, rows[3].KEV, rows[4].KEV, rows[5].KEV})

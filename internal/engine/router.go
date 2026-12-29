@@ -15,13 +15,27 @@ import (
 // specific paths before its general prefixes. Nil, when nothing matches: the caller then
 // answers with its fallback.
 func (e *Engine) Route(sess *Session, req *scenario.Request) (*Track, *scenario.Route) {
+	sc, route := e.Look(sess, req)
+	if sc == nil {
+		return nil, nil
+	}
+	if track := sess.track(sc.ID); track != nil {
+		return track, route
+	}
+	return sess.trackFor(sc.ID, Seed(sess.Seed, sc.ID), time.Now()), route
+}
+
+// Look says which scenario and which of its routes would take a request — read as Route
+// reads it — and touches nothing: no track is made and none is counted as used. It lets a
+// caller ask what the server would answer before sending anything.
+func (e *Engine) Look(sess *Session, req *scenario.Request) (*scenario.Scenario, *scenario.Route) {
 	for _, track := range sess.tracksByUse() {
 		sc, known := e.byID[track.Scenario]
 		if !known {
 			continue
 		}
 		if route := matchingRoute(sc, req); route != nil {
-			return track, route
+			return sc, route
 		}
 	}
 	for _, sc := range e.ordered {
@@ -29,7 +43,7 @@ func (e *Engine) Route(sess *Session, req *scenario.Request) (*Track, *scenario.
 			continue
 		}
 		if route := matchingRoute(sc, req); route != nil {
-			return sess.trackFor(sc.ID, Seed(sess.Seed, sc.ID), time.Now()), route
+			return sc, route
 		}
 	}
 	return nil, nil

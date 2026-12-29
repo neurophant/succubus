@@ -36,6 +36,9 @@ type Build struct {
 	Seed     uint64
 }
 
+// errNoReload is the answer of a reload asked before the run set one.
+var errNoReload = errors.New("the run set no reload")
+
 // Server is the tarpit on its two listeners: the catch-all the attackers reach and the
 // listener that reports about the run.
 type Server struct {
@@ -43,6 +46,7 @@ type Server struct {
 	management *http.Server
 	handler    *Handler
 	listener   map[*http.Server]net.Listener
+	reload     func() (int, error) // what a reload of the standing set does, and how many scenarios it leaves
 }
 
 // New returns a server answering from the scenarios under a configuration, over a store
@@ -62,8 +66,25 @@ func New(cfg *config.Config, scenarios []*scenario.Scenario, store *engine.Store
 		IdleTimeout:       idleTimeout,
 		MaxHeaderBytes:    maxHeaderBytes,
 	}
-	management := &http.Server{Addr: cfg.Management.Listen, Handler: newManagement(m, handler.report), ReadHeaderTimeout: readHeaderTimeout}
-	return &Server{catch: catch, management: management, handler: handler, listener: map[*http.Server]net.Listener{}}, nil
+	s := &Server{catch: catch, handler: handler, listener: map[*http.Server]net.Listener{}}
+	s.management = &http.Server{Addr: cfg.Management.Listen, Handler: newManagement(m, handler.report, s.reloadNow), ReadHeaderTimeout: readHeaderTimeout}
+	return s, nil
+}
+
+// SetReload names what a reload of the standing set does: the listener of the management
+// calls it when it is asked to reload, and answers with how many scenarios it left. It
+// stands before the server listens.
+func (s *Server) SetReload(reload func() (int, error)) {
+	s.reload = reload
+}
+
+// reloadNow is the reload of the run for the listener of the management: the one the run
+// set, or an error while none stands.
+func (s *Server) reloadNow() (int, error) {
+	if s.reload == nil {
+		return 0, errNoReload
+	}
+	return s.reload()
 }
 
 // Reload puts the scenarios under a new configuration in place of the standing ones; the

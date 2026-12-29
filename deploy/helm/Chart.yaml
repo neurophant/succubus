@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+
+apiVersion: v2
+name: succubus
+description: The tarpit behind the reverse proxy of a site, in a cluster of Kubernetes.
+type: application
+version: 0.2.0
+appVersion: "0.2.0"

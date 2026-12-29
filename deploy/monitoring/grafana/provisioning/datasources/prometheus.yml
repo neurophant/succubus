@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+
+# The data source of the dashboard: the Prometheus of the stack, on the loopback. The panels of
+# the dashboard name it by its uid.
+apiVersion: 1
+
+datasources:
+  - name: Succubus
+    uid: succubus
+    type: prometheus
+    access: proxy
+    url: http://127.0.0.1:9090
+    isDefault: true
+    editable: false

@@ -6,7 +6,10 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"math/rand/v2"
 	"os"
@@ -18,9 +21,12 @@ import (
 	"github.com/neurophant/succubus/internal/config"
 	"github.com/neurophant/succubus/internal/dashboard"
 	"github.com/neurophant/succubus/internal/engine"
+	"github.com/neurophant/succubus/internal/generator"
 	"github.com/neurophant/succubus/internal/journal"
+	"github.com/neurophant/succubus/internal/language"
 	"github.com/neurophant/succubus/internal/scenario"
 	"github.com/neurophant/succubus/internal/server"
+	"github.com/neurophant/succubus/scenarios"
 )
 
 // The times of a run that the operator does not set are the owner's design decisions.
@@ -34,6 +40,8 @@ const (
 type Options struct {
 	ConfigPath   string   // the file of the configuration; a missing file leaves the defaults
 	ScenariosDir string   // the directory of the scenario files
+	Demo         bool     // the samples embedded in the binary stand in place of the directory: a demo and a test alone
+	LanguageDir  string   // the directory of the lists of words taken by succubus language install; empty, and it is the directory of the binary
 	Listen       *string  // the address of the catch-all
 	Management   *string  // the address of the listener that reports about the run
 	Seed         *uint64  // the seed of the run
@@ -52,12 +60,87 @@ type Standing struct {
 	Config    *config.Config
 	Scenarios []*scenario.Scenario
 	Warnings  []*scenario.Issue
+	Words     language.Report // the lists of words installed and how many words each holds; a list that is not installed leaves its words to be built
 }
 
-// Load reads the configuration under the options and loads the scenarios under it; a
-// configuration a run cannot start from, or a set of scenarios that does not load, is an
-// error.
+// The two ways to a set, named by every error that leaves a run without one: a run answers
+// from nothing then, and does not start.
+const waysToSet = "name a directory with labyrinths in --scenarios, or take the samples with --demo"
+
+var (
+	errEmptySet = errors.New("the set is empty: " + waysToSet)
+	errNoDir    = errors.New("the directory of scenarios is not there: " + waysToSet)
+)
+
+// Load reads the configuration under the options and the set the options name — the scenarios
+// of the directory, or the samples embedded in the binary when the options say demo — and
+// loads the set under the configuration, and gives the generator the lists of words installed
+// beside the binary where they stand; a configuration a run cannot start from, a set that does
+// not load, a set with nothing in it or a list that is not the one the installation writes is
+// an error.
 func Load(opts Options) (*Standing, error) {
+	cfg, err := readConfig(opts)
+	if err != nil {
+		return nil, err
+	}
+	var res *scenario.Result
+	if opts.Demo {
+		// One sample reflects raw, and the demo takes it as it is: the key stands for this
+		// run alone, and the log of the run says what stands.
+		cfg.RawReflection = true
+		res, err = demoSet(Limits(cfg))
+	} else {
+		res, err = scenario.Load(opts.ScenariosDir, Limits(cfg))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, errNoDir
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Scenarios) == 0 {
+		return nil, errEmptySet
+	}
+	dir := opts.LanguageDir
+	if dir == "" {
+		if dir, err = language.Directory(); err != nil {
+			return nil, err
+		}
+	}
+	lists, words, err := language.Load(dir)
+	if err != nil {
+		return nil, err
+	}
+	generator.SetLists(lists.English, lists.Given, lists.Family)
+	return &Standing{Config: cfg, Scenarios: res.Scenarios, Warnings: res.Warnings, Words: words}, nil
+}
+
+// demoSet reads the samples embedded in the binary as one set, under the limits given.
+func demoSet(limits scenario.Limits) (*scenario.Result, error) {
+	entries, err := fs.ReadDir(scenarios.FS(), ".")
+	if err != nil {
+		return nil, err
+	}
+	sources := make([]scenario.Source, 0, len(entries))
+	for _, entry := range entries {
+		data, err := scenarios.FS().ReadFile(entry.Name())
+		if err != nil {
+			return nil, err
+		}
+		sources = append(sources, scenario.Source{Name: entry.Name(), Data: data})
+	}
+	return scenario.Check(sources, limits)
+}
+
+// DemoNotice says what stands when the options name the samples: how many of them the run
+// answers from, and that they serve a demo and a test alone.
+func DemoNotice(count int) string {
+	return fmt.Sprintf("the demo set stands: %d samples, for a demo and for tests alone", count)
+}
+
+// readConfig returns the configuration under the options: what the command line states stands
+// over the file, and a configuration a run cannot start from is an error.
+func readConfig(opts Options) (*config.Config, error) {
 	cfg, err := config.Load(opts.ConfigPath)
 	if err != nil {
 		return nil, err
@@ -80,20 +163,29 @@ func Load(opts Options) (*Standing, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	res, err := scenario.Load(opts.ScenariosDir, Limits(cfg))
+	return cfg, nil
+}
+
+// ManagementListen returns the address of the listener that reports about the run as the
+// options state it — the command line over the configuration — for a command that asks the
+// run something without loading what it answers from.
+func ManagementListen(opts Options) (string, error) {
+	cfg, err := readConfig(opts)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	return &Standing{Config: cfg, Scenarios: res.Scenarios, Warnings: res.Warnings}, nil
+	return cfg.Management.Listen, nil
 }
 
 // Limits returns what a scenario may ask for under a configuration: the largest document, the
-// longest hold, and the bound of a bait, which the format states.
+// longest hold, the bound of a bait, which the format states, and whether a labyrinth that
+// reflects raw loads at all.
 func Limits(cfg *config.Config) scenario.Limits {
 	return scenario.Limits{
 		MaxBloatKB:   cfg.Limits.MaxBloatKB,
 		MaxHoldMS:    int(cfg.Limits.MaxHold.Duration / time.Millisecond),
 		MaxBaitBytes: scenario.BaitMaxBytes,
+		AllowRaw:     cfg.RawReflection,
 	}
 }
 
@@ -114,10 +206,11 @@ func LimitsOf(path string) (scenario.Limits, error) {
 // Serve runs the tarpit until the context ends or a listener fails, keeping the entry of
 // every request in the journal given; no journal keeps nothing and builds no line. The
 // journal is the one the run started with: a changed path in the configuration needs a
-// restart. A SIGHUP loads the configuration and the scenarios again: what loads goes in
-// place of the standing set, and what does not leaves it, with the error in the log. A
-// SIGINT or a SIGTERM stops the run, letting the answers in flight end for the time a stop
-// waits.
+// restart. A SIGHUP — or a POST on /reload of the listener of the management — loads the
+// configuration and the scenarios again: what loads goes in place of the standing set, and
+// what does not leaves it, with the error in the log. A SIGINT or a SIGTERM stops the run,
+// letting the answers in flight end for the time a stop waits. A run on the samples says so
+// in its log, at its first lines: a demo and a test alone.
 func Serve(ctx context.Context, opts Options, standing *Standing, jrnl journal.Journal) error {
 	cfg := standing.Config
 	log := NewLogger(cfg.Log, opts.Err)
@@ -145,11 +238,25 @@ func Serve(ctx context.Context, opts Options, standing *Standing, jrnl journal.J
 	if err != nil {
 		return err
 	}
+	// The reload stands before the listeners open: the listener of the management never
+	// answers a reload with anything but the reload of the run.
+	reload := reloader(opts, srv, log)
+	srv.SetReload(reload)
 	if err := srv.Listen(); err != nil {
 		return err
 	}
 	catch, management := srv.Addresses()
 	log.Info("the tarpit listens", "catch_all", catch, "management", management, "seed", seed, "scenarios", len(standing.Scenarios))
+	drawn := func(words int) string {
+		if words == 0 {
+			return "built from the tables"
+		}
+		return fmt.Sprintf("%d words of the list installed", words)
+	}
+	log.Info("the words of the documents", "english", drawn(standing.Words.English), "given_names", drawn(standing.Words.Given), "surnames", drawn(standing.Words.Family))
+	if opts.Demo {
+		log.Warn(DemoNotice(len(standing.Scenarios)))
+	}
 	for _, warning := range standing.Warnings {
 		log.Warn(warning.String())
 	}
@@ -165,7 +272,7 @@ func Serve(ctx context.Context, opts Options, standing *Standing, jrnl journal.J
 	watchers.Add(1)
 	go func() {
 		defer watchers.Done()
-		watchSignals(ctx, stop, opts, srv, log, signals)
+		watchSignals(ctx, stop, reload, log, signals)
 	}()
 	if dashboardOn(opts, cfg) {
 		// The statistics are drawn on the standard output; the log keeps to its own writer,
@@ -214,10 +321,35 @@ func terminal(out io.Writer) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
+// reloader returns the reload of the run: it loads the configuration and the scenarios
+// again and puts what loads in place of the standing set, answering with how many scenarios
+// it left; what does not load leaves the set in place, with the error in the log and in the
+// answer. One reload runs at a time: the signal and the listener of the management share it.
+func reloader(opts Options, srv *server.Server, log *slog.Logger) func() (int, error) {
+	var running sync.Mutex
+	return func() (int, error) {
+		running.Lock()
+		defer running.Unlock()
+		next, err := Load(opts)
+		if err == nil {
+			err = srv.Reload(next.Config, next.Scenarios)
+		}
+		if err != nil {
+			log.Error("reload: the standing set stays", "err", err)
+			return 0, err
+		}
+		log.Info("reloaded", "scenarios", len(next.Scenarios))
+		for _, warning := range next.Warnings {
+			log.Warn(warning.String())
+		}
+		return len(next.Scenarios), nil
+	}
+}
+
 // watchSignals reloads the standing set on a SIGHUP and stops the run on a SIGINT or a
 // SIGTERM, until the context ends. The channel is the one the run took its signals in before
 // anything stood: a signal of the first moment waits in it for the watcher.
-func watchSignals(ctx context.Context, stop func(), opts Options, srv *server.Server, log *slog.Logger, signals <-chan os.Signal) {
+func watchSignals(ctx context.Context, stop func(), reload func() (int, error), log *slog.Logger, signals <-chan os.Signal) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -228,18 +360,7 @@ func watchSignals(ctx context.Context, stop func(), opts Options, srv *server.Se
 				stop()
 				return
 			}
-			next, err := Load(opts)
-			if err == nil {
-				err = srv.Reload(next.Config, next.Scenarios)
-			}
-			if err != nil {
-				log.Error("reload: the standing set stays", "err", err)
-				continue
-			}
-			log.Info("reloaded", "scenarios", len(next.Scenarios))
-			for _, warning := range next.Warnings {
-				log.Warn(warning.String())
-			}
+			_, _ = reload() // what went wrong is in the log, and the standing set stays
 		}
 	}
 }

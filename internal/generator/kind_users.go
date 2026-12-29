@@ -21,7 +21,7 @@ func closeUsers(d *draft, records int) {
 
 // user appends one user of the listing: the identifier grows with gaps now and then, the
 // address is of a private network, the password hash fits no password, and the API key,
-// where there is one, names itself a fake.
+// where there is one, is made from the seed.
 func (d *draft) user() {
 	if len(d.starts) > 1 {
 		d.buf = append(d.buf, ',')
@@ -31,10 +31,10 @@ func (d *draft) user() {
 	d.buf = append(d.buf, `,"uuid":"`...)
 	d.uuid()
 	d.buf = append(d.buf, `","username":`...)
-	login := d.fake.Username()
+	name, login := d.fake.Person()
 	d.buf = appendString(d.buf, login)
 	d.buf = append(d.buf, `,"name":`...)
-	d.buf = appendString(d.buf, d.fake.Name())
+	d.buf = appendString(d.buf, name)
 	d.buf = append(d.buf, `,"email":`...)
 	d.buf = appendString(d.buf, login+"@"+d.corporateHost())
 	d.buf = append(d.buf, `,"role":`...)

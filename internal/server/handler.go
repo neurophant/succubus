@@ -82,7 +82,7 @@ func (h *Handler) Reload(cfg *config.Config, scenarios []*scenario.Scenario) err
 // configuration whose patterns do not compile leaves the standing set in place and names
 // the pattern.
 func (h *Handler) load(cfg *config.Config, scenarios []*scenario.Scenario) error {
-	next, err := newSet(cfg, scenarios, h.metrics)
+	next, err := newSet(cfg, scenarios, h.metrics, h.store.Seed())
 	if err != nil {
 		return fmt.Errorf("the set does not hold: %w", err)
 	}
@@ -170,10 +170,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // its line in the journal.
 func (h *Handler) fast(w http.ResponseWriter, r *http.Request, s *set, e *entry) {
 	if e == nil {
-		notFound(w, r, s.robots)
+		notFound(w, r, s.robots, s.notFoundPage)
 		return
 	}
-	e.Status, e.Bytes = notFound(w, r, s.robots)
+	e.Status, e.Bytes = notFound(w, r, s.robots, s.notFoundPage)
 	h.end(e)
 }
 

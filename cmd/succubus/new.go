@@ -17,10 +17,13 @@ import (
 
 func newNewCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "new --template <id> [--id <id>] [--set name=value] [--seed N] [--out file]",
-		Short: "Fill a skeleton of the binary and write the scenario",
-		Args:  cobra.NoArgs,
-		RunE:  runNew,
+		Use:     "new --template <id> [--id <id>] [--set name=value] [--seed N] [--out file]",
+		Short:   "Fill a skeleton of the binary and write the scenario",
+		GroupID: groupAuthor,
+		Example: `# a labyrinth of the class of rest-sqli from the seed 42
+succubus new --template rest-sqli --id orders-api --seed 42 --out orders-api.yaml`,
+		Args: cobra.NoArgs,
+		RunE: runNew,
 	}
 	flags := cmd.Flags()
 	flags.String("template", "", "the skeleton to fill, by its identifier")

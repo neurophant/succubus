@@ -21,25 +21,25 @@ const bytesPerKB = 1024
 
 // BloatRequest names the document to make.
 type BloatRequest struct {
-	Kind  string // the sort of the document
-	MinKB int    // the smallest size the scenario asks for, in kilobytes
-	MaxKB int    // the largest one; the seed picks a size in the range
-	Seed  uint64
-	Now   time.Time
-	Bait  string // the bait, rendered for the response; empty when the scenario gives none
-	Hash  string // the name of the object asked for, which the kind of a loose object derives from
+	Kind     string // the sort of the document
+	MinKB    int    // the smallest size the scenario asks for, in kilobytes
+	MaxKB    int    // the largest one; the seed picks a size in the range
+	Seed     uint64 // the seed of the answer: every record of the document draws from it
+	SiteSeed uint64 // the seed of the names of the labyrinth: its domain, the family of its log and its timeline stand on it, the same in every answer of the labyrinth
+	Now      time.Time
+	Part     int    // the number of the part the document is in what the labyrinth serves — the visit of the state, the message of a stream — from one; zero when it is no part
+	Bait     string // the bait, rendered for the response; empty when the scenario gives none
+
+	Domains []string // the domains the invented hosts of the document stand under
 }
 
 // kind is one sort of document: how it opens, how one record is written, how it closes
 // over a number of records, and the record that carries the bait in place of another one.
-// A kind that takes no bait leaves that nil; a kind that is not made of records makes
-// itself and leaves the rest nil.
 type kind struct {
 	open        func(d *draft)
 	record      func(d *draft)
 	close       func(d *draft, records int)
 	bait        func(d *draft, record []byte)
-	make        func(w io.Writer, br BloatRequest, d *draft) (int64, error)
 	contentType string
 }
 
@@ -67,10 +67,6 @@ func Generate(w io.Writer, br BloatRequest) (int64, error) {
 		return 0, fmt.Errorf("the size of a document is from one kilobyte to the largest asked, and not from %d to %d kilobytes", br.MinKB, br.MaxKB)
 	}
 	d := newDraft(br)
-	if k.make != nil {
-		return k.make(w, br, d)
-	}
-
 	target := br.MinKB * bytesPerKB
 	if br.MaxKB > br.MinKB {
 		target += d.rng.IntN(br.MaxKB-br.MinKB+1) * bytesPerKB

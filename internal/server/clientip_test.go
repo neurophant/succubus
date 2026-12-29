@@ -3,12 +3,40 @@
 package server
 
 import (
+	"crypto/tls"
 	"net/http"
 	"net/netip"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 )
+
+func TestScheme(t *testing.T) {
+	trusted := []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
+	for _, tc := range []struct {
+		name   string
+		remote string
+		header http.Header
+		tls    bool
+		want   string
+	}{
+		{name: "a connection in the clear", remote: "198.51.100.5:4000", want: "http"},
+		{name: "a connection of TLS", remote: "198.51.100.5:4000", tls: true, want: "https"},
+		{name: "a trusted proxy reporting https", remote: "127.0.0.1:8000", header: http.Header{"X-Forwarded-Proto": {"https"}}, want: "https"},
+		{name: "a chain of proxies whose first saw https", remote: "127.0.0.1:8000", header: http.Header{"X-Forwarded-Proto": {"https, http"}}, want: "https"},
+		{name: "a trusted proxy reporting http", remote: "127.0.0.1:8000", header: http.Header{"X-Forwarded-Proto": {"http"}}, want: "http"},
+		{name: "a client that is not trusted saying https", remote: "198.51.100.5:4000", header: http.Header{"X-Forwarded-Proto": {"https"}}, want: "http"},
+		{name: "a trusted proxy saying what is no scheme", remote: "127.0.0.1:8000", header: http.Header{"X-Forwarded-Proto": {"javascript"}}, want: "http"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &http.Request{RemoteAddr: tc.remote, Header: tc.header}
+			if tc.tls {
+				r.TLS = &tls.ConnectionState{}
+			}
+			assert.Equal(t, tc.want, scheme(r, trusted))
+		})
+	}
+}
 
 func TestClientIP(t *testing.T) {
 	// The loopback of both families and one private network are the trusted proxies.

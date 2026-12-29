@@ -50,7 +50,21 @@ var record = map[string]string{
 func TestNames(t *testing.T) {
 	names, err := Names(prompts.FS())
 	require.NoError(t, err)
-	assert.Equal(t, []string{"cve", "double", "new-labyrinth"}, names)
+	assert.Equal(t, []string{"cve", "double", "install", "new-labyrinth", "protect"}, names)
+}
+
+func TestInstruction_Questionnaire(t *testing.T) {
+	// A place takes its part from the questionnaires as from the rules, and a file of the
+	// rules stands over a questionnaire of the same name.
+	files := fstest.MapFS{
+		"asked.md":                   &fstest.MapFile{Data: []byte("# Asked\n{{question}}\nand {{rules}}\n")},
+		"questionnaires/question.md": &fstest.MapFile{Data: []byte("Where does the site stand?\n")},
+		"questionnaires/rules.md":    &fstest.MapFile{Data: []byte("from the questionnaires")},
+		"parts/rules.md":             &fstest.MapFile{Data: []byte("from the rules")},
+	}
+	text, err := Instruction(files, "asked", nil)
+	require.NoError(t, err)
+	assert.Equal(t, "# Asked\nWhere does the site stand?\nand from the rules\n", text)
 }
 
 func TestPrompt(t *testing.T) {
@@ -126,12 +140,14 @@ func TestPrompt_RecordWithoutSkeleton(t *testing.T) {
 	assert.ErrorContains(t, err, "the instruction cve leaves its place {{references}} without a part")
 }
 
-// holds checks an instruction assembled: the four rules every labyrinth is written by stand in
-// it, the skeleton stands with its slots unfilled, no place of the instruction itself is left,
-// and no model is named and no key stands in it.
+// holds checks an instruction assembled: the rules every labyrinth is written by stand in it
+// — the format, the synthetic data, what holds an agent, what tells the trap off and the check
+// before the answer —, the skeleton stands with its slots unfilled, no place of the instruction
+// itself is left, and no model is named and no key stands in it.
 func holds(t *testing.T, text, skeletonText string) {
 	t.Helper()
-	for _, part := range []string{"## The format", "## The data you write is synthetic", "## What holds an agent", "## Before you give the answer"} {
+	for _, part := range []string{"## The format", "## The data you write is synthetic", "## What holds an agent", "## Nothing about the trap",
+		"## The content matches the name and the stack", "## The stack on the page", "## Before you give the answer"} {
 		assert.Contains(t, text, part)
 	}
 	if skeletonText != "" {

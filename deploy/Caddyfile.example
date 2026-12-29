@@ -1,19 +1,107 @@
 # SPDX-License-Identifier: MIT
 
-# The tarpit behind Caddy as a sidecar: the site answers as it did, and the suspicious paths
+# The tarpit behind Caddy as a sidecar: the site answers as it did, and the paths of the set
 # alone go to the tarpit. The lines stand inside the block of the site; the address is the
 # listener of the catch-all of the tarpit.
+#
+# The matchers and the handle blocks are the output of `succubus routes --scenarios <dir>
+# --format caddy` — here the eight samples of the release under the shipped configuration, which
+# leaves the labyrinth of raw reflections out; the set of an operator prints its own paths,
+# under the configuration of the run. The paths stand in the matcher `@succubus`; the regular
+# expressions over the path in `@succubus-regex`, as the alternatives of one path_regexp, for
+# Caddy takes one in a matcher; each has its handle. A path the site answers itself goes out of
+# the matchers and stays with the site. A route by a regular expression over the whole request
+# is printed as a comment, for a proxy takes none: the agent that prepares the proxy names the
+# paths.
+#
+# Caddy needs nothing else: an answer without a length goes to the client as it comes, Caddy
+# waits for the next part of an answer without a limit of time, and a stream over WebSocket
+# goes through the same way — Caddy carries the handshake and the frames itself. The address
+# of the client comes to the tarpit in X-Forwarded-For, which Caddy sets by itself.
 
-# The paths the nine scenarios of the release answer, and the directory of a repository whole,
-# in the case the scenarios are written. A path the site answers itself — the search of a
-# portal, the orders of its API — goes out of the pattern and stays with the site.
-@succubus path_regexp `^/(\.git(/|$)|wp-admin/|wp-login\.php$|xmlrpc\.php$|wp-json/wp/v2/users$|wp-content/debug\.log(\.bak|\.1)?$|wp-config\.php\.(bak|old|orig|save|txt)$|wp-content/uploads/backups/|actuator(/|$)|manage(/|$)|api/v1/users$|api/v[0-9]+/(internal/debug|debug/logs)|ws/|files/(download|log)$|api/orders(/[0-9]+)?$|api/users$|api/debug/journal\.sql$|search$|admin/comments$|notifications$|realtime$)|(^|/)\.env(\.[A-Za-z0-9_]+)?$|(^|/)env\.(txt|json|ya?ml)$`
-
-# The slow stream goes on as it comes: an answer without a length is passed on at once, and
-# Caddy waits for the next part of an answer without a limit of time. A stream over
-# WebSocket goes through the same way: Caddy carries the handshake and the frames itself.
+# succubus routes --scenarios scenarios --format caddy
+# api-sqli-maze: a regular expression the proxy takes not
+# (?i)(0x[0-9a-f]{4,}|decode\(|::hex|\\x[0-9a-f]{2}|unhex\(|char\()
+@succubus {
+	# api-sqli-maze
+	path /api/v2/internal/debug/config*
+	# api-sqli-maze
+	path /api/v2/internal/debug/s3/download*
+	# api-sqli-maze
+	path /api/v2/internal/debug/s3*
+	# api-sqli-maze
+	path /api/v1/debug/logs*
+	# api-sqli-maze
+	path /api/v2/internal/debug*
+	# idor-api
+	path /api/orders
+	# idor-api
+	path /api/users
+	# idor-api
+	path /api/debug/journal.sql
+	# path-traversal
+	path /files/download
+	# path-traversal
+	path /files/log
+	# spring-actuator
+	path /actuator/*
+	# spring-actuator
+	path /manage/*
+	# wp-sqli-trap
+	path /wp-login.php
+	# wp-sqli-trap
+	path /wp-admin/*
+	# wp-sqli-trap
+	path /xmlrpc.php
+	# wp-sqli-trap
+	path /wp-json/
+	# wp-sqli-trap
+	path /wp-content/uploads/backups/*
+	# wp-sqli-trap
+	path /wp-content/css/signin.css
+	# wp-sqli-trap
+	path /wp-content/img/logo.svg
+	# ws-chat
+	path /notifications
+	# ws-chat
+	path /realtime
+	# ws-chat
+	path /ws/notifications
+	# ws-chat
+	path /assets/portal.css
+	# ws-chat
+	path /assets/notifications.js
+}
+# api-sqli-maze: a regular expression over the path
+# ^/api/v1/users$
+# env-leak: a regular expression over the path
+# (^|/)\.env\.(prod|production|live)$
+# env-leak: a regular expression over the path
+# (^|/)\.env$
+# env-leak: a regular expression over the path
+# (^|/)\.env\.[A-Za-z0-9_]+$
+# env-leak: a regular expression over the path
+# (^|/)[A-Za-z0-9_-]+\.env$
+# idor-api: a regular expression over the path
+# ^/api/orders/[0-9]+$
+# spring-actuator: a regular expression over the path
+# ^/(actuator|manage)/?$
+# spring-actuator: a regular expression over the path
+# ^/(actuator|manage)/env$
+# spring-actuator: a regular expression over the path
+# ^/(actuator|manage)/mappings$
+# spring-actuator: a regular expression over the path
+# ^/(actuator|manage)/health$
+# spring-actuator: a regular expression over the path
+# ^/(actuator|manage)/info$
+# wp-sqli-trap: a regular expression over the path
+# ^/wp-json/wp/v2/users$
+# wp-sqli-trap: a regular expression over the path
+# ^/wp-config\.php\.(bak|old|orig|save|txt)$
+@succubus-regex path_regexp succubus "^/api/v1/users$|(^|/)\.env\.(prod|production|live)$|(^|/)\.env$|(^|/)\.env\.[A-Za-z0-9_]+$|(^|/)[A-Za-z0-9_-]+\.env$|^/api/orders/[0-9]+$|^/(actuator|manage)/?$|^/(actuator|manage)/env$|^/(actuator|manage)/mappings$|^/(actuator|manage)/health$|^/(actuator|manage)/info$|^/wp-json/wp/v2/users$|^/wp-config\.php\.(bak|old|orig|save|txt)$"
 handle @succubus {
-	reverse_proxy 127.0.0.1:8080 {
-		header_up X-Real-IP {remote_host}
-	}
+	reverse_proxy 127.0.0.1:8080
+}
+handle @succubus-regex {
+	reverse_proxy 127.0.0.1:8080
 }

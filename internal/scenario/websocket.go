@@ -30,7 +30,7 @@ var answerFields = []string{"status", "headers", "delay_ms", "body", "bloat", "s
 // a body and a generated document (E15). The pause before a message stays inside the limit of
 // the hold (E19). The rules of a template and of a generated document hold for a message as
 // they hold for a state.
-func checkStream(id string, state *State, node *yaml.Node, limits Limits, fail, warn finding) {
+func checkStream(id string, state *State, node *yaml.Node, limits Limits, fail finding) {
 	var carried []string
 	for _, key := range answerFields {
 		if child(node, key) != nil {
@@ -70,17 +70,15 @@ func checkStream(id string, state *State, node *yaml.Node, limits Limits, fail, 
 				fail(lineOf(body), "E11", "%s: unknown placeholder {{%s}}", where, name)
 			}
 		}
-		checkBloat(where, message.Bloat, bloat, limits, fail, warn)
+		checkBloat(where, message.Bloat, bloat, limits, fail)
 	}
 }
 
 // checkBloat applies to a generated document — the one of a state or the one of a message of a
 // stream — the rules of the format: its size from one kilobyte, the lower bound first, up to
 // the limit of the configuration (E7); its bait on one line and, even without its
-// placeholders, within the limit of bytes (E12). A loose object takes no bait: one given is
-// ignored, and warned of (W3). Noise takes none either, as its content means nothing on
-// purpose: a bait given on it is an error (E17).
-func checkBloat(where string, bloat *Bloat, node *yaml.Node, limits Limits, fail, warn finding) {
+// placeholders, within the limit of bytes (E12).
+func checkBloat(where string, bloat *Bloat, node *yaml.Node, limits Limits, fail finding) {
 	if bloat == nil {
 		return
 	}
@@ -98,11 +96,5 @@ func checkBloat(where string, bloat *Bloat, node *yaml.Node, limits Limits, fail
 	static := placeholderRe.ReplaceAllString(bloat.Bait, "")
 	if limits.MaxBaitBytes > 0 && len(static) > limits.MaxBaitBytes {
 		fail(bait, "E12", "%s: bait is %d bytes even without its placeholders, over the limit of %d", where, len(static), limits.MaxBaitBytes)
-	}
-	if bloat.Kind == "git_object" && bloat.Bait != "" {
-		warn(bait, "W3", "%s: git_object carries no bait; it is ignored", where)
-	}
-	if bloat.Kind == "noise" && bloat.Bait != "" {
-		fail(bait, "E17", "%s: noise carries no bait: its content means nothing on purpose", where)
 	}
 }

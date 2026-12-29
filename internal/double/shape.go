@@ -239,39 +239,78 @@ func under(path, key string) string {
 	return path + "_" + key
 }
 
+// piece is one of the parts a document of a markup is cut into: the text between tags, the
+// inside of a comment, a tag as it is written, or a bracket that opens no tag — a character
+// of the text, that says nothing.
+type piece struct {
+	text    string
+	comment bool
+	tag     bool
+	plain   bool
+}
+
+// pieces cuts a document of a markup as the double walks it — the shaper to take its values
+// out, the audit of a leak to find them — into the text between tags, the inside of a comment
+// and every tag, in the order of the document. A bracket that opens no tag is a character of
+// the text. A comment that never closes and a tag that never closes end the document.
+func pieces(text string) func(yield func(piece) bool) {
+	return func(yield func(piece) bool) {
+		for rest := text; rest != ""; {
+			next := strings.IndexByte(rest, '<')
+			if next < 0 {
+				yield(piece{text: rest})
+				return
+			}
+			if next > 0 && !yield(piece{text: rest[:next]}) {
+				return
+			}
+			rest = rest[next:]
+			if after, found := strings.CutPrefix(rest, "<!--"); found {
+				// A comment ends where its two dashes and its bracket stand, not at the first bracket.
+				end := strings.Index(after, "-->")
+				if end < 0 {
+					return
+				}
+				if end > 0 && !yield(piece{text: after[:end], comment: true}) {
+					return
+				}
+				rest = after[end+len("-->"):]
+				continue
+			}
+			if !startsTag(rest) {
+				if !yield(piece{text: "<", plain: true}) {
+					return
+				}
+				rest = rest[1:]
+				continue
+			}
+			end := tagEnd(rest)
+			if end < 0 {
+				return
+			}
+			if !yield(piece{text: rest[:end], tag: true}) {
+				return
+			}
+			rest = rest[end:]
+		}
+	}
+}
+
 // html keeps the tags of an HTML text and takes its values out: the text between tags and
 // the value of every attribute stand as slots. A comment is dropped: it may hold a value and
 // holds no shape. A tag is kept as it is written, its names included.
 func (s *shaper) html(text string) string {
 	var out strings.Builder
-	for rest := text; rest != ""; {
-		next := strings.IndexByte(rest, '<')
-		if next < 0 {
-			s.run(&out, rest)
-			break
+	for p := range pieces(text) {
+		switch {
+		case p.plain:
+			out.WriteString(p.text)
+		case p.tag:
+			s.tag(&out, p.text)
+		case p.comment:
+		default:
+			s.run(&out, p.text)
 		}
-		s.run(&out, rest[:next])
-		rest = rest[next:]
-		if after, found := strings.CutPrefix(rest, "<!--"); found {
-			// A comment ends where its two dashes and its bracket stand, not at the first bracket.
-			if end := strings.Index(after, "-->"); end >= 0 {
-				rest = after[end+len("-->"):]
-				continue
-			}
-			break
-		}
-		if !startsTag(rest) {
-			// A bracket that opens no tag is a character of the text.
-			out.WriteByte('<')
-			rest = rest[1:]
-			continue
-		}
-		end := tagEnd(rest)
-		if end < 0 {
-			break
-		}
-		s.tag(&out, rest[:end])
-		rest = rest[end:]
 	}
 	return out.String()
 }
@@ -301,6 +340,18 @@ func tagEnd(tag string) int {
 	return -1
 }
 
+// attribute is one attribute of a tag as the tag writes it: the name from where it starts to
+// where it ends, and the value — between its quotes or bare — from where it stands to where
+// it ends; the two are the same place when the attribute has no value.
+type attribute struct {
+	name       string
+	value      string
+	start, end int  // the name in the tag
+	vStart     int  // the opening quote of the value, or its first character when it is bare
+	vEnd       int  // after the value, past its closing quote
+	quote      byte // the quote around the value; zero when the value is bare
+}
+
 // tag writes a tag with the value of every attribute as a slot named by the attribute. A
 // declaration is written as it stands: it carries no value.
 func (s *shaper) tag(out *strings.Builder, tag string) {
@@ -308,14 +359,28 @@ func (s *shaper) tag(out *strings.Builder, tag string) {
 		out.WriteString(tag)
 		return
 	}
-	last := len(tag) - 1 // the closing bracket
-	spaces := func(from int) int {
-		for from < last && isSpace(tag[from]) {
-			from++
+	_, after := tagName(tag)
+	out.WriteString(tag[:after])
+	for _, a := range attributes(tag) {
+		out.WriteString(tag[after:a.vStart])
+		if a.vStart < a.vEnd {
+			if a.quote != 0 {
+				out.WriteByte(a.quote)
+			}
+			out.WriteString(s.slot(a.name))
+			if a.quote != 0 {
+				out.WriteByte(a.quote)
+			}
 		}
-		return from
+		after = a.vEnd
 	}
-	// The name of the tag, with the slash of a closing tag before it.
+	out.WriteString(tag[after:])
+}
+
+// tagName returns the name of a tag, with the slash of a closing tag before it, and the
+// place in the tag where it ends.
+func tagName(tag string) (string, int) {
+	last := len(tag) - 1 // the closing bracket
 	i := 1
 	if tag[i] == '/' {
 		i++
@@ -323,48 +388,50 @@ func (s *shaper) tag(out *strings.Builder, tag string) {
 	for i < last && !isSpace(tag[i]) {
 		i++
 	}
-	out.WriteString(tag[:i])
+	return tag[:i], i
+}
+
+// attributes returns the attributes of a tag after its name, in the order of the tag, as
+// the tag writes them.
+func attributes(tag string) []attribute {
+	last := len(tag) - 1 // the closing bracket
+	spaces := func(from int) int {
+		for from < last && isSpace(tag[from]) {
+			from++
+		}
+		return from
+	}
+	_, i := tagName(tag)
+	var out []attribute
 	for {
-		start := spaces(i)
-		out.WriteString(tag[i:start])
-		if i = start; i >= last {
-			break
+		if i = spaces(i); i >= last {
+			return out
 		}
 		if tag[i] == '/' {
-			// The slash that closes an empty tag.
-			out.WriteString(tag[i:last])
-			break
+			return out // the slash that closes an empty tag
 		}
-		start = i
+		a := attribute{start: i}
 		for i < last && !isSpace(tag[i]) && tag[i] != '=' {
 			i++
 		}
-		name := tag[start:i]
-		out.WriteString(name)
-		start = spaces(i)
-		out.WriteString(tag[i:start])
-		if i = start; i >= last || tag[i] != '=' {
-			continue // an attribute with no value
-		}
-		out.WriteByte('=')
-		start = i
-		i = spaces(i + 1)
-		out.WriteString(tag[start+1 : i])
-		if i < last && (tag[i] == '"' || tag[i] == '\'') {
-			quote := tag[i]
-			end := i + 1 + strings.IndexByte(tag[i+1:], quote)
-			out.WriteByte(quote)
-			out.WriteString(s.slot(name))
-			out.WriteByte(quote)
-			i = end + 1
+		a.name, a.end, a.vStart, a.vEnd = tag[a.start:i], i, i, i
+		if i = spaces(i); i >= last || tag[i] != '=' {
+			out = append(out, a) // an attribute with no value
 			continue
 		}
-		for i < last && !isSpace(tag[i]) {
-			i++
+		if i = spaces(i + 1); i < last && (tag[i] == '"' || tag[i] == '\'') {
+			end := i + 1 + strings.IndexByte(tag[i+1:], tag[i])
+			a.value, a.vStart, a.vEnd, a.quote = tag[i+1:end], i, end+1, tag[i]
+			i = end + 1
+		} else {
+			a.vStart = i
+			for i < last && !isSpace(tag[i]) {
+				i++
+			}
+			a.value, a.vEnd = tag[a.vStart:i], i
 		}
-		out.WriteString(s.slot(name))
+		out = append(out, a)
 	}
-	out.WriteByte('>')
 }
 
 // run writes a text between tags: as it is when it says nothing but space, and with what it

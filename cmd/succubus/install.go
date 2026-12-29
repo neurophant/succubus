@@ -15,10 +15,13 @@ import (
 
 func newInstallCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "install <file> --scenarios <dir>",
-		Short: "Check a scenario with the directory of scenarios and copy it there",
-		Args:  cobra.ExactArgs(1),
-		RunE:  runInstall,
+		Use:     "install <file> --scenarios <dir>",
+		Short:   "Check a scenario with the directory of scenarios and copy it there",
+		GroupID: groupAuthor,
+		Example: `# checked with the set, then copied into it
+succubus install orders-api.yaml --scenarios scenarios`,
+		Args: cobra.ExactArgs(1),
+		RunE: runInstall,
 	}
 	cmd.Flags().String("scenarios", defaultScenarios, "the directory of the scenarios of a run")
 	return cmd
@@ -27,8 +30,9 @@ func newInstallCommand() *cobra.Command {
 // runInstall checks the file as a member of the set of the directory — the identifier unique,
 // the paths reported as validate reports them — and copies it there when the set loads; a
 // file that does not load is refused and nothing is copied. It then names the next action: a
-// server that runs takes the set on a reload, one that does not run takes it at its start.
-// The command opens no connection and touches no process.
+// server that runs takes the set on a reload — by the command reload or by a SIGHUP — one
+// that does not run takes it at its start. Install itself opens no connection and touches no
+// process.
 func runInstall(cmd *cobra.Command, args []string) error {
 	out := cmd.OutOrStdout()
 	file := args[0]
@@ -70,7 +74,7 @@ func runInstall(cmd *cobra.Command, args []string) error {
 	if err := warned(out, res.Warnings); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(out, "next: a server that runs takes the set on a reload — kill -HUP <pid>; one that does not run takes it at its start")
+	_, err = fmt.Fprintln(out, "next: a server that runs takes the set on a reload — succubus reload, or kill -HUP <pid>; one that does not run takes it at its start")
 	return err
 }
 

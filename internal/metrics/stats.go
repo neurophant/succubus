@@ -18,7 +18,7 @@ import (
 const sessionLimit = 50
 
 // tokensNote says where the estimate of the tokens comes from.
-const tokensNote = "Estimated from bytes sent using per-content-type coefficients. See docs/metrics.md."
+const tokensNote = "Estimated from bytes sent using per-content-type coefficients. See docs/performance.md."
 
 // Report is the document of the statistics: what the run counted, what it counted for each
 // scenario, and its sessions that were delivered the most.

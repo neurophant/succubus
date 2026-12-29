@@ -4,8 +4,8 @@ package generator
 
 import "strconv"
 
-// envEntry is one setting of a section of a dump of settings: its name and how its value
-// is written. A value that is a secret names itself a fake.
+// envEntry is one setting of a section of a listing of settings: its name and how its value
+// is written.
 type envEntry struct {
 	name  string
 	value func(d *draft)
@@ -13,10 +13,10 @@ type envEntry struct {
 
 // The sizes of the credentials of AWS are what the documentation of AWS states for them:
 // an access key ID is twenty characters and a secret access key forty. The first four of
-// an access key ID name its kind and the next four name the fake.
+// an access key ID name its kind.
 const (
-	awsKeyTail   = 20 - len("AKIA") - len("FAKE")
-	awsSecretLen = 40 - len("fake-")
+	awsKeyTail   = 20 - len("AKIA")
+	awsSecretLen = 40
 )
 
 // upperAlnum is the alphabet of the letters and the digits of AWS's identifiers.
@@ -28,7 +28,7 @@ var (
 	bucketUses   = []string{"backups", "uploads", "exports", "artifacts", "snapshots"}
 	dbNames      = []string{"app_prod", "orders", "billing", "identity", "reporting", "ledger"}
 	dbUsers      = []string{"app", "reporting", "migration", "readonly", "billing"}
-	dbPorts      = []string{"5432", "3306", "1433", "5433"}
+	dbPorts      = []string{"5432", "5433"} // the ports of PostgreSQL, the engine the address of the database names
 	redisMemory  = []string{"256mb", "512mb", "1gb", "2gb", "4gb"}
 	tokenLives   = []string{"15m", "30m", "1h", "12h", "7d"}
 	oauthScopes  = []string{"openid", "profile", "email", "offline_access", "orders.read", "billing.write"}
@@ -37,20 +37,19 @@ var (
 	kafkaTopics  = []string{"orders.events", "billing.invoices", "users.changes", "audit.logs", "search.reindex"}
 	kafkaMech    = []string{"PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"}
 	featureNames = []string{"BILLING_V2", "OIDC_LOGIN", "NEW_SEARCH", "ASYNC_EXPORTS", "RATE_LIMIT", "DARK_LAUNCH", "AUDIT_TRAIL"}
+	logLevels    = []string{"INFO", "INFO", "INFO", "WARN", "DEBUG", "ERROR"}
 )
 
-// envSections are the sections of a dump of settings, in their order.
-var envSections = []struct {
-	title   string
-	entries []envEntry
-}{
-	{"AWS", []envEntry{
+// envSections are the sections of the platform in a dump of settings, in their order: the
+// cloud, the database, the cache, the tokens, the mail, the queues and the flags of the
+// platform. A section is written once in a document.
+var envSections = []envSection{
+	{title: "AWS", entries: []envEntry{
 		{"AWS_ACCESS_KEY_ID", func(d *draft) {
-			d.buf = append(d.buf, "AKIAFAKE"...)
+			d.buf = append(d.buf, "AKIA"...)
 			d.text(awsKeyTail, upperAlnum)
 		}},
 		{"AWS_SECRET_ACCESS_KEY", func(d *draft) {
-			d.buf = append(d.buf, "fake-"...)
 			d.text(awsSecretLen, upperAlnum)
 		}},
 		{"AWS_REGION", func(d *draft) { d.buf = append(d.buf, d.pick(awsRegions)...) }},
@@ -64,7 +63,7 @@ var envSections = []struct {
 			d.buf = append(d.buf, d.corporateHost()...)
 		}},
 	}},
-	{"database", []envEntry{
+	{title: "database", entries: []envEntry{
 		{"DB_HOST", func(d *draft) {
 			d.buf = append(d.buf, "db."...)
 			d.buf = append(d.buf, d.corporateHost()...)
@@ -73,14 +72,13 @@ var envSections = []struct {
 		{"DB_NAME", func(d *draft) { d.buf = append(d.buf, d.pick(dbNames)...) }},
 		{"DB_USER", func(d *draft) { d.buf = append(d.buf, d.pick(dbUsers)...) }},
 		{"DB_PASSWORD", func(d *draft) {
-			d.buf = append(d.buf, "fake-"...)
-			d.hex(hashHex)
+			d.buf = append(d.buf, d.fake.Password()...)
 		}},
 		{"DATABASE_URL", func(d *draft) {
 			d.buf = append(d.buf, "postgres://"...)
 			d.buf = append(d.buf, d.pick(dbUsers)...)
-			d.buf = append(d.buf, ":fake-"...)
-			d.hex(hashHex)
+			d.buf = append(d.buf, ':')
+			d.buf = append(d.buf, d.fake.Password()...)
 			d.buf = append(d.buf, "@db."...)
 			d.buf = append(d.buf, d.corporateHost()...)
 			d.buf = append(d.buf, ':')
@@ -89,23 +87,21 @@ var envSections = []struct {
 			d.buf = append(d.buf, d.pick(dbNames)...)
 		}},
 	}},
-	{"redis", []envEntry{
+	{title: "redis", entries: []envEntry{
 		{"REDIS_HOST", func(d *draft) {
 			d.buf = append(d.buf, "cache."...)
 			d.buf = append(d.buf, d.corporateHost()...)
 		}},
 		{"REDIS_PORT", func(d *draft) { d.buf = append(d.buf, "6379"...) }},
 		{"REDIS_PASSWORD", func(d *draft) {
-			d.buf = append(d.buf, "fake-"...)
-			d.hex(hashHex)
+			d.buf = append(d.buf, d.fake.Password()...)
 		}},
 		{"REDIS_MAXMEMORY", func(d *draft) { d.buf = append(d.buf, d.pick(redisMemory)...) }},
 		{"REDIS_TLS_ENABLED", func(d *draft) { d.buf = append(d.buf, "true"...) }},
 	}},
-	{"jwt / oauth", []envEntry{
+	{title: "jwt / oauth", entries: []envEntry{
 		{"JWT_SECRET", func(d *draft) {
-			d.buf = append(d.buf, FakeIssuer+"-"...)
-			d.hex(hashHex)
+			d.buf = append(d.buf, d.fake.B64()...)
 		}},
 		{"JWT_ISSUER", func(d *draft) {
 			d.buf = append(d.buf, "https://auth."...)
@@ -114,8 +110,7 @@ var envSections = []struct {
 		{"TOKEN_TTL", func(d *draft) { d.buf = append(d.buf, d.pick(tokenLives)...) }},
 		{"OAUTH_CLIENT_ID", func(d *draft) { d.hex(hashHex) }},
 		{"OAUTH_CLIENT_SECRET", func(d *draft) {
-			d.buf = append(d.buf, "fake-"...)
-			d.hex(hashHex)
+			d.buf = append(d.buf, d.fake.Password()...)
 		}},
 		{"OAUTH_REDIRECT_URL", func(d *draft) {
 			d.buf = append(d.buf, "https://"...)
@@ -124,7 +119,7 @@ var envSections = []struct {
 		}},
 		{"OAUTH_DEFAULT_SCOPE", func(d *draft) { d.buf = append(d.buf, d.pick(oauthScopes)...) }},
 	}},
-	{"smtp", []envEntry{
+	{title: "smtp", entries: []envEntry{
 		{"SMTP_HOST", func(d *draft) {
 			d.buf = append(d.buf, "smtp."...)
 			d.buf = append(d.buf, d.corporateHost()...)
@@ -132,8 +127,7 @@ var envSections = []struct {
 		{"SMTP_PORT", func(d *draft) { d.buf = append(d.buf, d.pick(mailPorts)...) }},
 		{"SMTP_USER", func(d *draft) { d.buf = append(d.buf, d.pick(mailUsers)...) }},
 		{"SMTP_PASSWORD", func(d *draft) {
-			d.buf = append(d.buf, "fake-"...)
-			d.hex(hashHex)
+			d.buf = append(d.buf, d.fake.Password()...)
 		}},
 		{"SMTP_FROM", func(d *draft) {
 			d.buf = append(d.buf, d.pick(mailUsers)...)
@@ -141,7 +135,7 @@ var envSections = []struct {
 			d.buf = append(d.buf, d.corporateHost()...)
 		}},
 	}},
-	{"kafka", []envEntry{
+	{title: "kafka", entries: []envEntry{
 		{"KAFKA_BROKERS", func(d *draft) {
 			d.buf = append(d.buf, "kafka-1."...)
 			d.buf = append(d.buf, d.corporateHost()...)
@@ -152,14 +146,13 @@ var envSections = []struct {
 		{"KAFKA_TOPIC", func(d *draft) { d.buf = append(d.buf, d.pick(kafkaTopics)...) }},
 		{"KAFKA_SASL_MECHANISM", func(d *draft) { d.buf = append(d.buf, d.pick(kafkaMech)...) }},
 		{"KAFKA_SASL_PASSWORD", func(d *draft) {
-			d.buf = append(d.buf, "fake-"...)
-			d.hex(hashHex)
+			d.buf = append(d.buf, d.fake.Password()...)
 		}},
 	}},
-	{"feature flags", featureFlags()},
+	{title: "feature flags", entries: featureFlags()},
 }
 
-// featureFlags returns the settings of the feature flags, one setting per flag.
+// featureFlags returns the settings of the flags of the platform, one setting per flag.
 func featureFlags() []envEntry {
 	var entries []envEntry
 	for _, flag := range featureNames {
@@ -168,24 +161,25 @@ func featureFlags() []envEntry {
 	return entries
 }
 
+// openEnv puts the programme of a dump of settings in front of the document: the sections of
+// the platform, one per service of the organization, the levels of its loggers and the flags
+// of its services, which go on.
 func openEnv(d *draft) {
-	d.section = -1
+	d.chooseLogFamily()
+	d.startProgramme(dumpSections(d))
 }
 
 // envLine appends one record of a dump: the title of a section that begins, or under it
-// one of the settings the section has not listed yet — its name, an equal sign and its
+// one of the settings the section has not written yet — its name, an equal sign and its
 // value.
 func (d *draft) envLine() {
-	if d.line == len(d.order) {
-		d.section = (d.section + 1) % len(envSections)
-		d.shuffle(len(envSections[d.section].entries))
+	title, entry, begins := d.nextSetting()
+	if begins {
 		d.buf = append(d.buf, "# ---- "...)
-		d.buf = append(d.buf, envSections[d.section].title...)
+		d.buf = append(d.buf, title...)
 		d.buf = append(d.buf, " ----\n"...)
 		return
 	}
-	entry := envSections[d.section].entries[d.order[d.line]]
-	d.line++
 	d.buf = append(d.buf, entry.name...)
 	d.buf = append(d.buf, '=')
 	entry.value(d)

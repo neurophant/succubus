@@ -61,7 +61,7 @@ func TestClasses_Embedded(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"CWE-1188", "CWE-200", "CWE-22", "CWE-538", "CWE-639", "CWE-79", "CWE-89"}, classes.Weaknesses())
-	assert.Equal(t, []string{"actuator", "cms-sqli", "env-leak", "git-leak", "idor-api", "path-traversal", "rest-sqli", "xss-search"}, classes.Named())
+	assert.Equal(t, []string{"actuator", "cms-sqli", "env-leak", "idor-api", "path-traversal", "rest-sqli", "xss-search"}, classes.Named())
 
 	skeletons, err := skeleton.Load(templates.FS())
 	require.NoError(t, err)
@@ -74,5 +74,5 @@ func TestClasses_Embedded(t *testing.T) {
 	}
 
 	// The table stands beside the skeletons and is none of them.
-	assert.Len(t, skeletons, 9)
+	assert.Len(t, skeletons, 8)
 }

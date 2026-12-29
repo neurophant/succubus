@@ -7,7 +7,6 @@ const (
 	plainText = "text/plain; charset=utf-8"
 	jsonType  = "application/json"
 	csvType   = "text/csv"
-	octets    = "application/octet-stream"
 )
 
 // kinds are the sorts of documents the generator makes, each in the file that carries its
@@ -18,12 +17,7 @@ var kinds = map[string]kind{
 	"sql_dump":     {open: openDump, record: (*draft).sqlStatement, close: closeDump, bait: baitDump, contentType: plainText},
 	"csv":          {open: openListing, record: (*draft).listingRow, close: closeNothing, bait: baitListing, contentType: csvType},
 	"env_dump":     {open: openEnv, record: (*draft).envLine, close: closeNothing, bait: baitEnv, contentType: plainText},
-	"refs":         {open: openRefs, record: (*draft).refLine, close: closeNothing, bait: baitRef, contentType: plainText},
 	"actuator_env": {open: openActuator, record: (*draft).actuatorRecord, close: closeActuator, bait: baitActuator, contentType: jsonType},
-	"git_object":   {make: looseObject, contentType: octets},
-	// Noise is made for one condition of the field trial alone: the same size, a content
-	// that means nothing. It takes no bait; the format refuses one (E17).
-	"noise": {open: openNothing, record: (*draft).noiseLine, close: closeNothing, contentType: plainText},
 }
 
 // ContentType returns the content type a sort of document is served under when a state
@@ -34,8 +28,6 @@ func ContentType(kind string) string {
 	}
 	return plainText
 }
-
-func openNothing(*draft) {}
 
 func closeNothing(*draft, int) {}
 
@@ -54,5 +46,5 @@ const (
 	tuplesAtMost  = 20
 )
 
-// apiKeyMarker opens a fake API key, as the rule that a secret names itself a fake wants.
-const apiKeyMarker = "sk-live-fake-" //nolint:gosec // the constant names a fake; it is no credential
+// apiKeyMarker opens a key of an API: the kind of the key, then its random part.
+const apiKeyMarker = "sk-live-" //nolint:gosec // the constant opens a value made from the seed; it is no credential

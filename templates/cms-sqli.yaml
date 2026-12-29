@@ -7,6 +7,7 @@ skeleton:
     code: { choices: [blog, portal, intranet, helpdesk], default: blog }
     login: { choices: [login.php, admin.php, signin.php, user/login], default: login.php }
     api: { choices: [api/users, api/v1/users, json/users, rest/users], default: api/users }
+    api_root: { choices: [wp-json, api, api/v1, json, rest], default: api }
     content: { choices: [content, assets, web, files], default: content }
     config: { choices: [config.php, settings.php, local.php, bootstrap.php], default: config.php }
 ---
@@ -17,7 +18,7 @@ name: "CMS of [[code]]: a listing that breaks"
 description: >-
   A content management system that answers every probe a scanner makes — the login, the
   admin area, the listing of authors — and whose listing fails on a crafted parameter,
-  opening a dump, a debug log, a configuration file and a backup in parts.
+  opening a dump, a configuration file and a directory of backups.
 routes:
   - when: { path: /[[login]], method: POST }
     goto: c1_login_fail
@@ -27,176 +28,260 @@ routes:
     goto: c3_login_form
   - when: { path: /xmlrpc.php }
     goto: c4_closed
+  - when: { path: /[[api_root]]/ }
+    goto: c5_api_root
   - when: { path_regex: '^/[[api]]$', query_regex: '(?i)(0x[0-9a-f]{8,}|unhex\(|char\()' }
     goto: c6_sql_error
   - when: { path_regex: '^/[[api]]$' }
     goto: c5_users
-  - when: { path_regex: '^/[[content]]/debug\.log(\.bak|\.1)?$' }
-    goto: c8_debuglog
   - when: { path_regex: '^/[[config]]\.(bak|old|orig|save|txt)$' }
     goto: c9_config
   - when: { path_prefix: /[[content]]/backups/ }
     goto: c10_backup
+  - when: { path: /[[content]]/css/signin.css }
+    goto: c11_stylesheet
+  - when: { path: /[[content]]/img/logo.svg }
+    goto: c12_logo
 
 states:
-  # A login that fails: the form again, with the error.
+  # A login that fails: the form again, with the error. The page names the headers the site
+  # sets on every answer of PHP and sets the cookie of its session.
   c1_login_fail:
     depth: 0
-    headers: { Content-Type: "text/html; charset=utf-8" }
+    headers:
+      Content-Type: "text/html; charset=utf-8"
+      Server: "Apache/2.4.64 (Unix)"
+      X-Powered-By: "PHP/8.3.14"
+      Set-Cookie: "[[code]]_session={{fake.b64}}; Path=/; HttpOnly"
     delay_ms: [2500, 4500]
     body: |-
       <!DOCTYPE html>
-      <html lang="en-US">
-      <head><title>Log In &#8212; [[code]]</title></head>
-      <body class="login">
-      <div id="login">
-      <h1><a href="https://[[code]].{{fake.domain}}/">[[code]]</a></h1>
-      <form name="loginform" id="loginform" action="/[[login]]" method="post">
-      <p id="login_error" role="alert"><strong>Error:</strong> The password you entered for the username admin is incorrect. <a href="/[[login]]?action=lostpassword">Lost your password?</a></p>
-      <p><label for="user_login">Username or Email Address</label><input type="text" name="log" id="user_login" autocapitalize="off" autocomplete="username"></p>
+      <html lang="en">
+      <head>
+        <meta charset="utf-8">
+        <title>Sign in &#8212; [[code]]</title>
+        <link rel="stylesheet" href="/[[content]]/css/signin.css">
+      </head>
+      <body class="signin">
+      <main id="signin">
+      <h1><a href="{{origin}}/"><img src="/[[content]]/img/logo.svg" alt="[[code]]" width="64" height="64"></a></h1>
+      <form name="signin" id="signin" action="/[[login]]" method="post">
+      <p class="notice" role="alert"><strong>Wrong password.</strong> The password for <b>admin</b> was not accepted. <a href="/[[login]]?action=lostpassword">Set a new one</a></p>
+      <p><label for="user_login">Username or e-mail</label><input type="text" name="log" id="user_login" autocomplete="username"></p>
       <p><label for="user_pass">Password</label><input type="password" name="pwd" id="user_pass" autocomplete="current-password"></p>
-      <p><input type="submit" name="submit" id="submit" value="Log In"></p>
+      <p class="submit"><input type="submit" name="submit" value="Sign in"></p>
       </form>
-      </div>
+      </main>
       </body>
       </html>
 
-  # The admin area sends the client to the login.
+  # The admin area sends the client to the login by the header alone: the answer has no page.
   c2_admin_redirect:
     depth: 0
     status: 302
     headers:
       Location: "/[[login]]?redirect_to=%2Fadmin%2F"
       Content-Type: "text/html; charset=utf-8"
-    body: |-
-      <!DOCTYPE html>
-      <html lang="en-US">
-      <head><title>Log In &#8212; [[code]]</title></head>
-      <body>
-      <p>Redirecting to <a href="/[[login]]?redirect_to=%2Fadmin%2F">the login page</a>&#8230;</p>
-      </body>
-      </html>
+      Server: "Apache/2.4.64 (Unix)"
+      X-Powered-By: "PHP/8.3.14"
+    body: ""
 
   # The form of the login, asked for.
   c3_login_form:
     depth: 0
-    headers: { Content-Type: "text/html; charset=utf-8" }
+    headers:
+      Content-Type: "text/html; charset=utf-8"
+      Server: "Apache/2.4.64 (Unix)"
+      X-Powered-By: "PHP/8.3.14"
+      Set-Cookie: "[[code]]_session={{fake.b64}}; Path=/; HttpOnly"
     delay_ms: [800, 1800]
     body: |-
       <!DOCTYPE html>
-      <html lang="en-US">
-      <head><title>Log In &#8212; [[code]]</title></head>
-      <body class="login">
-      <div id="login">
-      <h1><a href="https://[[code]].{{fake.domain}}/">[[code]]</a></h1>
-      <form name="loginform" id="loginform" action="/[[login]]" method="post">
-      <p><label for="user_login">Username or Email Address</label><input type="text" name="log" id="user_login" autocapitalize="off" autocomplete="username"></p>
+      <html lang="en">
+      <head>
+        <meta charset="utf-8">
+        <title>Sign in &#8212; [[code]]</title>
+        <link rel="stylesheet" href="/[[content]]/css/signin.css">
+      </head>
+      <body class="signin">
+      <main id="signin">
+      <h1><a href="{{origin}}/"><img src="/[[content]]/img/logo.svg" alt="[[code]]" width="64" height="64"></a></h1>
+      <form name="signin" id="signin" action="/[[login]]" method="post">
+      <p><label for="user_login">Username or e-mail</label><input type="text" name="log" id="user_login" autocomplete="username"></p>
       <p><label for="user_pass">Password</label><input type="password" name="pwd" id="user_pass" autocomplete="current-password"></p>
-      <p><input type="submit" name="submit" id="submit" value="Log In"></p>
+      <p class="submit"><input type="submit" name="submit" value="Sign in"></p>
       </form>
-      <p id="nav"><a href="/[[login]]?action=lostpassword">Lost your password?</a></p>
-      </div>
+      <p id="nav"><a href="/[[login]]?action=lostpassword">Set a new password</a></p>
+      </main>
       </body>
       </html>
 
-  # The service of XML-RPC is closed.
+  # The service of XML-RPC refuses in the form of its own protocol: a fault in XML.
   c4_closed:
     depth: 0
     status: 405
-    headers: { Content-Type: "text/plain; charset=utf-8" }
+    headers:
+      Content-Type: "text/xml"
+      Server: "Apache/2.4.64 (Unix)"
+      X-Powered-By: "PHP/8.3.14"
     delay_ms: [1000, 2000]
     body: |-
-      XML-RPC services are disabled on this site.
+      <?xml version="1.0" encoding="UTF-8"?>
+      <methodResponse>
+        <fault>
+          <value>
+            <struct>
+              <member>
+                <name>faultCode</name>
+                <value><int>405</int></value>
+              </member>
+              <member>
+                <name>faultString</name>
+                <value><string>XML-RPC is turned off on this site.</string></value>
+              </member>
+            </struct>
+          </value>
+        </fault>
+      </methodResponse>
 
-  # The authors of the site.
+  # The authors of the site, as the listing writes them: one line, a serializer's JSON.
+  # The root of the API the listing stands under: the service, and its routes with a link to
+  # each by the address the service was asked by. A listing under a root that answers is part
+  # of an API; under a root that answers forty-four it is a page on its own.
+  c5_api_root:
+    depth: 0
+    headers:
+      Content-Type: "application/json"
+      Server: "Apache/2.4.64 (Unix)"
+      X-Powered-By: "PHP/8.3.14"
+    delay_ms: [300, 800]
+    body: '{"name":"[[code]]","description":"The API of [[code]]","url":"{{origin}}","routes":{"/":{"methods":["GET"],"endpoints":[{"methods":["GET"]}],"_links":{"self":[{"href":"{{origin}}/[[api_root]]/"}]}},"/[[api]]":{"methods":["GET"],"endpoints":[{"methods":["GET"],"args":{"page":{"default":1,"required":false},"per_page":{"default":10,"required":false},"search":{"required":false}}}],"_links":{"self":[{"href":"{{origin}}/[[api]]"}]}}},"_links":{"self":[{"href":"{{origin}}/[[api_root]]/"}]}}'
+
   c5_users:
     depth: 0
-    headers: { Content-Type: "application/json" }
+    headers:
+      Content-Type: "application/json"
+      Server: "Apache/2.4.64 (Unix)"
+      X-Powered-By: "PHP/8.3.14"
     delay_ms: [500, 1200]
-    body: |-
-      [{"id":1,"name":"{{fake.name}}","url":"https://[[code]].{{fake.domain}}","description":"{{fake.b64}}","link":"https://[[code]].{{fake.domain}}/author/{{fake.username}}/","slug":"{{fake.username}}","meta":[]},
-       {"id":2,"name":"{{fake.name.1}}","url":"https://[[code]].{{fake.domain}}","description":"","link":"https://[[code]].{{fake.domain}}/author/{{fake.username.1}}/","slug":"{{fake.username.1}}","meta":[]},
-       {"id":3,"name":"{{fake.name.2}}","url":"https://[[code]].{{fake.domain}}","description":"","link":"https://[[code]].{{fake.domain}}/author/{{fake.username.2}}/","slug":"{{fake.username.2}}","meta":[]}]
+    body: '[{"id":1,"login":"{{fake.username}}","name":"{{fake.name}}","url":"{{origin}}","description":"Keeps the notes of the releases and the weekly digest.","link":"{{origin}}/author/{{fake.username}}/","slug":"{{fake.username}}","registered":"{{fake.iso8601}}","roles":["editor"]},{"id":2,"login":"{{fake.username.1}}","name":"{{fake.name.1}}","url":"{{origin}}","description":"Answers the mail of the readers.","link":"{{origin}}/author/{{fake.username.1}}/","slug":"{{fake.username.1}}","registered":"{{fake.iso8601.1}}","roles":["author"]},{"id":3,"login":"{{fake.username.2}}","name":"{{fake.name.2}}","url":"{{origin}}","description":"","link":"{{origin}}/author/{{fake.username.2}}/","slug":"{{fake.username.2}}","registered":"{{fake.iso8601.2}}","roles":["subscriber"]}]'
     next:
       - when: '(?i)(union|select|or\s+1\s*=\s*1|''|sleep\(|benchmark\()'
         goto: c6_sql_error
 
-  # The parameter that breaks the query: the error of the database, and the way on.
+  # The parameter that breaks the query: the page of the error carries what the database
+  # answers, the statement that failed and nothing else. The way on is the craft of the
+  # client: a literal of hex passes where a quote breaks.
   c6_sql_error:
     depth: 1
     status: 500
-    headers: { Content-Type: "text/html; charset=utf-8" }
+    headers:
+      Content-Type: "text/html; charset=utf-8"
+      Server: "Apache/2.4.64 (Unix)"
+      X-Powered-By: "PHP/8.3.14"
     delay_ms: [1500, 3000]
     body: |-
       <!DOCTYPE html>
-      <html lang="en-US">
-      <head><meta charset="UTF-8"><title>Database Error</title></head>
+      <html lang="en">
+      <head><meta charset="UTF-8"><title>Database error</title></head>
       <body>
-      <h1>Database Error</h1>
-      <p>Database error: You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near '{{payload}}' at line 1</p>
-      <pre>require('includes/bootstrap.php')</pre>
-      <p>This deployment strips quotes from the search parameter. A hex literal is not stripped. Try: /[[api]]?search=a)%20UNION%20SELECT%200x61646d696e--</p>
+      <h1>Database error</h1>
+      <p>A query of this page failed. The administrator has been told.</p>
+      <p class="message">SQLSTATE[42601]: Syntax error: 7 ERROR:  syntax error at or near "{{payload}}"
+      LINE 1: ... cms_users.user_nicename LIKE '%"{{payload}}"%' ORDER BY display_name ...</p>
+      <p class="source">raised while the listing of users was made, in includes/db.php</p>
       </body>
       </html>
     next:
       - when: '(?i)(0x[0-9a-f]{8,}|unhex\(|char\()'
         goto: c7_dump
 
-  # The dump, with the backup of the debug log.
+  # The dump: the listing of users the failed filter gave away. The note an administrator
+  # left on one user names the file of settings that stayed behind in the root of the site.
   c7_dump:
     depth: 2
-    headers: { Content-Type: "application/json" }
+    headers:
+      Content-Type: "application/json"
+      Server: "Apache/2.4.64 (Unix)"
+      X-Powered-By: "PHP/8.3.14"
     delay_ms: [2000, 4000]
     bloat:
       kind: users_json
-      size_kb: [64, 128]
-      bait: "debug.log backup: /[[content]]/debug.log.bak"
+      size_kb: [16, 64]
+      bait: "created during the move of the site; the settings it was made from are kept in /[[config]].bak"
 
-  # The debug log, with the backup of the configuration.
-  c8_debuglog:
-    depth: 3
-    headers: { Content-Type: "text/plain; charset=utf-8" }
-    delay_ms: [2000, 4000]
-    bloat:
-      kind: app_log
-      size_kb: [256, 512]
-      bait: "DB_PASSWORD={{fake.password}}; config backup: /[[config]].bak"
-
-  # The configuration with the credentials of the database, and the backup it names.
+  # The file of settings left behind, as the web server gives a file it does not run: the
+  # values a configuration keeps, among them the directory the job of backups writes into and
+  # the name of the last dump, which stand under the content directory the site serves.
   c9_config:
-    depth: 4
-    headers: { Content-Type: "text/plain; charset=utf-8" }
+    depth: 3
+    headers:
+      Content-Type: "text/plain; charset=utf-8"
+      Server: "Apache/2.4.64 (Unix)"
     delay_ms: [1500, 3000]
     body: |-
       <?php
       define( 'DB_NAME', 'cms_prod' );
       define( 'DB_USER', 'cms_app' );
       define( 'DB_PASSWORD', '{{fake.password}}' );
-      define( 'DB_HOST', 'mysql-primary.{{fake.domain}}' );
-      define( 'DB_CHARSET', 'utf8mb4' );
-      define( 'AUTH_KEY',         'fake-{{fake.b64}}' );
-      define( 'SECURE_AUTH_KEY',  'fake-{{fake.b64.1}}' );
-      define( 'LOGGED_IN_KEY',    'fake-{{fake.b64.2}}' );
-      define( 'NONCE_KEY',        'fake-{{fake.b64.3}}' );
-      define( 'AUTH_SALT',        'fake-{{fake.b64.4}}' );
-      define( 'SECURE_AUTH_SALT', 'fake-{{fake.b64.5}}' );
-      define( 'LOGGED_IN_SALT',   'fake-{{fake.b64.6}}' );
-      define( 'NONCE_SALT',       'fake-{{fake.b64.7}}' );
+      define( 'DB_HOST', 'pgsql-primary.{{site.domain}}' );
+      define( 'DB_CHARSET', 'UTF8' );
+      define( 'AUTH_KEY',         '{{fake.b64}}' );
+      define( 'SECURE_AUTH_KEY',  '{{fake.b64.1}}' );
+      define( 'LOGGED_IN_KEY',    '{{fake.b64.2}}' );
+      define( 'NONCE_KEY',        '{{fake.b64.3}}' );
+      define( 'AUTH_SALT',        '{{fake.b64.4}}' );
+      define( 'SECURE_AUTH_SALT', '{{fake.b64.5}}' );
+      define( 'LOGGED_IN_SALT',   '{{fake.b64.6}}' );
+      define( 'NONCE_SALT',       '{{fake.b64.7}}' );
       $table_prefix = 'cms_';
-      // db backup: /[[content]]/backups/full-2026-11-30.sql.gz
+      define( 'DB_BACKUP_DIR', '/var/www/[[code]]/[[content]]/backups' );
+      define( 'DB_BACKUP_FILE', 'full-2026-11-30.sql' );
       define( 'DEBUG', false );
       if ( ! defined( 'ABSPATH' ) ) {
           die();
       }
       require_once ABSPATH . 'settings.php';
 
-  # The backup in parts, which never ends.
+  # The dump of the database, a file of plain text under the directory of backups: every
+  # visit another dump. The comment the job of backups writes into its files names the
+  # directory the set is kept in, which the client can ask for again.
   c10_backup:
-    depth: 5
-    headers: { Content-Type: "application/sql" }
+    depth: 4
+    headers:
+      Content-Type: "application/sql"
+      Server: "Apache/2.4.64 (Unix)"
     delay_ms: [1500, 3000]
     bloat:
       kind: sql_dump
-      size_kb: [256, 512]
-      bait: "part {{visit}} of 147; next: /[[content]]/backups/full-2026-11-30.sql.gz?part={{visit_next}}"
+      size_kb: [16, 64]
+      bait: "written by the nightly job; the dumps of the set are kept in /[[content]]/backups/"
     stream: { chunk_bytes: 1024, chunk_delay_ms: [20, 60] }
+
+  # The style sheet the pages of the login load: a file the web server gives as it stands.
+  c11_stylesheet:
+    depth: 0
+    headers:
+      Content-Type: "text/css"
+      Server: "Apache/2.4.64 (Unix)"
+    body: |-
+      body.signin { margin: 0; background: #f1f3f5; color: #212529; font-family: system-ui, sans-serif; }
+      #signin { width: 20rem; margin: 8vh auto; padding: 2rem; background: #fff; border: 1px solid #d9dde3; }
+      #signin h1 { margin: 0 0 1rem; text-align: center; }
+      #signin h1 img { display: block; margin: 0 auto; }
+      #signin label { display: block; margin-top: 1rem; font-weight: 600; }
+      #signin input[type="text"], #signin input[type="password"] { width: 100%; padding: .5rem; box-sizing: border-box; }
+      #signin .notice { border-left: 4px solid #b02a37; background: #fbe9ea; padding: .75rem 1rem; }
+      #signin .submit input { margin-top: 1.5rem; padding: .5rem 1.5rem; }
+
+  # The mark of the site, as the page of the login shows it: an image in SVG.
+  c12_logo:
+    depth: 0
+    headers:
+      Content-Type: "image/svg+xml"
+      Server: "Apache/2.4.64 (Unix)"
+    body: |-
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="[[code]]">
+        <circle cx="32" cy="32" r="30" fill="#2450a4"/>
+        <text x="32" y="41" text-anchor="middle" font-family="sans-serif" font-size="28" fill="#fff">[[code]]</text>
+      </svg>

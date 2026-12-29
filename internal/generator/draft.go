@@ -14,12 +14,15 @@ import (
 	"math/rand/v2"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
 
-// The windows of the moments a document shows are the faker library's own defaults for a
-// recent and for a past moment, as its Time.Recent and its Time.Past state them.
+// The windows of the moments a document shows are the defaults the library
+// github.com/jaswdr/faker/v2 states for a recent and for a past moment, as its Time.Recent
+// and its Time.Past do in its time.go: it is read as the source of the two figures and
+// imported by nothing.
 const (
 	recentWindow = 30 * 24 * time.Hour
 	pastYears    = 5 * 365 * 24 * time.Hour
@@ -57,8 +60,24 @@ const (
 )
 
 // newDraft returns the draft of a document of a request, with the writer of its CSV records.
+// What every answer of the labyrinth keeps the same stands from the first line: its domain
+// from the seed of its names, and its own generator — of the family of its log and of its
+// habits — from that seed and a name.
 func newDraft(br BloatRequest) *draft {
-	d := &draft{rng: NewRNG(br.Seed), fake: NewFake(br.Seed, br.Now), now: br.Now, bait: br.Bait, csvBuffer: &bytes.Buffer{}}
+	site := newSiteNames(br.SiteSeed, br.Now, br.Domains)
+	host, _ := site.Value("site.domain")
+	label, _, _ := strings.Cut(host, ".")
+	d := &draft{
+		rng:       NewRNG(br.Seed),
+		fake:      NewFake(br.Seed, br.Now, br.Domains),
+		labyrinth: NewRNG(nameSeed(br.SiteSeed, "labyrinth")),
+		now:       br.Now,
+		part:      br.Part,
+		bait:      br.Bait,
+		host:      host,
+		label:     label,
+		csvBuffer: &bytes.Buffer{},
+	}
 	d.csv = csv.NewWriter(d.csvBuffer)
 	return d
 }
@@ -66,22 +85,32 @@ func newDraft(br BloatRequest) *draft {
 // draft is a document being made: its bytes, where its records begin, the generator every
 // choice comes from, and what one document keeps the same throughout.
 type draft struct {
-	rng       *rand.Rand
-	fake      Fake
-	now       time.Time
-	bait      string
-	buf       []byte        // the document so far
-	starts    []int         // where each record begins
-	clocks    []int         // where the timestamp of a record waits to be written
-	stampBuf  []byte        // where a timestamp is formatted before it enters the document
-	id        int           // the running identifier of the document
-	host      string        // the corporate domain of the document, drawn at its first use
-	style     int           // which application's log the document is
-	section   int           // which section of a dump the next record belongs to; none yet is below zero
-	order     []int         // the settings of the current section in the order the seed shuffled them
-	line      int           // how many of them the section has got
-	csv       *csv.Writer   // the writer of its CSV records
-	csvBuffer *bytes.Buffer // where the writer of its CSV records writes
+	rng        *rand.Rand
+	fake       Fake
+	labyrinth  *rand.Rand // the generator of what every answer of the labyrinth keeps the same
+	now        time.Time
+	part       int // the number of the part the document is, from one; zero when it is no part
+	bait       string
+	buf        []byte // the document so far
+	starts     []int  // where each record begins
+	clocks     []int  // where the timestamp of a record waits to be written
+	stampBuf   []byte // where a timestamp is formatted before it enters the document
+	id         int    // the running identifier of the document
+	host       string // the domain of the labyrinth: the same in every answer of it
+	label      string // the first label of that domain: what names the company of the labyrinth
+	style      int    // which application's log the document is
+	loggers    []string
+	frames     []string
+	programme  []envSection    // the sections a listing of settings goes through, in their order
+	section    int             // the section being written; none yet is below zero
+	order      []int           // the settings of the current section in the order the seed shuffled them
+	line       int             // how many of them the section has written
+	flags      map[string]bool // the flags of the services the document has named, each once
+	masked     map[string]bool // the settings whose value an environment of an application masks
+	sanitizing bool            // whether the sanitizer of the environment of an application is on: every secret of the document is masked, or none
+	name       []byte          // where the name of a made setting is written before it enters the document
+	csv        *csv.Writer     // the writer of its CSV records
+	csvBuffer  *bytes.Buffer   // where the writer of its CSV records writes
 }
 
 // pick returns one of a list, by the generator.
@@ -94,11 +123,8 @@ func (d *draft) coin() bool {
 	return d.rng.IntN(2) == 0
 }
 
-// corporateHost returns the document's corporate domain, drawing it at the first use.
+// corporateHost returns the domain of the labyrinth.
 func (d *draft) corporateHost() string {
-	if d.host == "" {
-		d.host = d.fake.Domain()
-	}
 	return d.host
 }
 
@@ -229,13 +255,13 @@ func (d *draft) clock() {
 	d.buf = append(d.buf, stampPlace...)
 }
 
-// closeClocks fills the places of the timestamps with moments of the document's recent
-// past, the earliest first, so that the lines of a log read in their order.
+// closeClocks fills the places of the timestamps with moments of the window of the part, the
+// earliest first, so that the lines of a log read in their order.
 func (d *draft) closeClocks() {
+	from, until := d.logWindow()
 	moments := make([]int64, len(d.clocks))
-	window := int64(recentWindow)
 	for i := range moments {
-		moments[i] = d.now.UnixNano() - d.rng.Int64N(window)
+		moments[i] = from.UnixNano() + d.rng.Int64N(int64(until.Sub(from)))
 	}
 	slices.Sort(moments)
 	for i, at := range d.clocks {
@@ -253,16 +279,6 @@ func (d *draft) shuffle(n int) {
 	}
 	d.rng.Shuffle(n, func(i, j int) { d.order[i], d.order[j] = d.order[j], d.order[i] })
 	d.line = 0
-}
-
-// take returns what a maker writes to the document apart from it, leaving the document as
-// it was; what it returns stands until the document is written to again.
-func (d *draft) take(maker func(d *draft)) []byte {
-	start := len(d.buf)
-	maker(d)
-	written := d.buf[start:]
-	d.buf = d.buf[:start]
-	return written
 }
 
 // appendString appends a string as a JSON string: as it is when nothing in it needs

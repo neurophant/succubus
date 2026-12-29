@@ -109,6 +109,11 @@ func NewStore(opts StoreOptions) *Store {
 	return &Store{opts: opts, sessions: map[string]*Session{}}
 }
 
+// Seed returns the seed of the run: the one every session of the store derives from.
+func (s *Store) Seed() uint64 {
+	return s.opts.Seed
+}
+
 // GetOrCreate returns the session of a key, made at its first request with the address and
 // the user agent of it, and marks it seen now: its lifetime starts again at every request.
 // However many callers reach one key at once, they all get the one session.

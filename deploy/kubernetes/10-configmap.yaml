@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+
+# The configuration of the tarpit: the file the run reads at --config, mounted at
+# /etc/succubus/config.yaml by the deployment. Every key of the configuration keeps its
+# default until it is named here; the whole list with its meaning stands in
+# configs/config.example.yaml of the repository. delay_scale stands written as that file
+# states it: 1.0 in a run, 0.001 in a test. A change of this ConfigMap reaches the file in
+# the pod within about a minute, and `kubectl exec <pod> -- /succubus reload` makes the run
+# take it - except the journal: the journal is the one the run started with, and a changed
+# requests_file needs `kubectl rollout restart deployment/succubus -n succubus`.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: succubus-config
+  namespace: succubus
+  labels:
+    app.kubernetes.io/name: succubus
+data:
+  config.yaml: |
+    delay_scale: 1.0
+    # Behind an Ingress the tarpit takes the controller of the Ingress for the client: it believes
+    # the headers of the address of the client only from trusted_proxies, and the loopback alone
+    # stands there until it names more. Name the network of the pods of the controller, which
+    # `kubectl get node -o jsonpath='{.items[*].spec.podCIDR}'` gives - 10.244.0.0/24 in kind.
+    # trusted_proxies: ["10.244.0.0/24"]
+    log:
+      # The journal of the requests on the volume of the deployment, a line of JSON a request,
+      # as 65532 with the mode 0600. It has no rotation: a pod that lives long fills the volume.
+      # Leave it off, or name the file under /var/lib/succubus and collect it.
+      requests_file: ""

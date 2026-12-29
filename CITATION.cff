@@ -19,7 +19,11 @@ abstract: >-
   and answers every request by plain computation: no model runs on the defender's side, and
   the same request gets the same answer in the same bytes.
 license: MIT
-version: 0.1.0
+version: 0.2.0
+identifiers:
+  - type: doi
+    value: "10.21203/rs.3.rs-12218336/v1"
+    description: "Preprint (not peer-reviewed): field evaluation"
 keywords:
   - tarpit
   - llm-agents
