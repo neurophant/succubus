@@ -15,11 +15,12 @@ and its variables, in [installation](install.md). One line per way:
 curl -fsSL https://github.com/neurophant/succubus/releases/latest/download/get-succubus.sh | sh   # the script: /usr/local/bin/succubus
 curl -fsSL https://github.com/neurophant/succubus/releases/latest/download/get-succubus.sh | SUCCUBUS_BINDIR="$HOME/.local/bin" sh   # the same, into a directory of the operator's
 brew install neurophant/tap/succubus                                                   # Homebrew
+sudo dpkg -i succubus_0.2.0_amd64.deb                                                 # the package of Debian and Ubuntu, from the page of releases: /usr/bin/succubus
 go install github.com/neurophant/succubus/cmd/succubus@v0.2.0                          # from the source
 docker run --rm ghcr.io/neurophant/succubus:0.2.0 version                              # the image, nothing installed
 ```
 
-The archive of a release, checked against `checksums.txt` and unpacked by hand, is the fifth
+The archive of a release, checked against `checksums.txt` and unpacked by hand, is the sixth
 way: [installation](install.md#the-archive-of-a-release).
 
 Read that the binary answers — the version, then the commit and the time of the commit:

@@ -20,6 +20,7 @@ abstract: >-
   the same request gets the same answer in the same bytes.
 license: MIT
 version: 0.2.0
+date-released: "2026-12-30"
 identifiers:
   - type: doi
     value: "10.21203/rs.3.rs-12218336/v1"

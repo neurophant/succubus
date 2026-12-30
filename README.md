@@ -51,21 +51,23 @@ Agents"](https://doi.org/10.21203/rs.3.rs-12218336/v1). The field notes, with th
 
 ## Install
 
-Linux, amd64 or arm64. Five ways in. What each puts where, and how a run is reloaded:
+Linux, amd64 or arm64. Six ways in. What each puts where, and how a run is reloaded:
 [docs/install.md](docs/install.md).
 
 ```bash
 curl -fsSL https://github.com/neurophant/succubus/releases/latest/download/get-succubus.sh | sh  # the binary
 brew install neurophant/tap/succubus                                                             # Homebrew
+sudo dpkg -i succubus_0.2.0_amd64.deb                                                           # Debian and Ubuntu
 go install github.com/neurophant/succubus/cmd/succubus@v0.2.0                                    # from the source
 ```
 
 The script stands among the files of every release and puts the binary to `/usr/local/bin` by
-default. The other two are the
+default. The other three are the
 [archive of a release](https://github.com/neurophant/succubus/releases), with the binary, its
-license and its notices, and the image `ghcr.io/neurophant/succubus:0.2.0` under
-`deploy/docker-compose.yml`, beside `config.yaml` and `scenarios/` in the directory of your
-project.
+license and its notices; the package of Debian and Ubuntu from the same page,
+`succubus_<version>_amd64.deb` or `_arm64.deb`, which puts the binary to `/usr/bin`; and the
+image `ghcr.io/neurophant/succubus:0.2.0` under `deploy/docker-compose.yml`, beside `config.yaml`
+and `scenarios/` in the directory of your project.
 
 ## Try it
 

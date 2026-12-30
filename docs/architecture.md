@@ -520,8 +520,7 @@ sequenceDiagram
 The reload puts a whole new set in the place of the old one — the engine with its scenarios,
 the limits, whom to trust and whom to leave alone, the texts of the pages, the scale of the
 pauses. The limits belong to the set: a reload makes them anew, and the answers in flight keep
-the places and the memory they took in the set they started with. The addresses of the two
-listeners are the ones the run started with.
+the places and the memory they took in the set they started with.
 
 `succubus reload` is that reload without a signal, for where there is no shell to signal the
 process — a container, a pod. It takes the address of the listener of the management from

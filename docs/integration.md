@@ -71,16 +71,17 @@ request lay in the directory of the project, `-rw-------` under `65532`; `down` 
 
 A run takes a changed set — a labyrinth added, a configuration edited — without a restart:
 the configuration and the scenarios are loaded again, what loads takes the place of the
-standing set, and what does not leaves it, with the error in the log of the run. Three ways
+standing set, and what does not leaves it, with the error in the log of the run. Four ways
 ask for it.
 
 - **Where there is a shell and the process is at hand** — a binary started by hand or by a
    service of the system. The command asks the run and prints its answer. A signal does the
-  same without a word:
+  same without a word, and the listener of the management takes the ask over HTTP:
 
   ```bash
   succubus reload               # asks the run on management.listen of the configuration, or on --management
   # {"reloaded":true,"scenarios":9}
+  curl -fsS -X POST http://127.0.0.1:9091/reload   # POST /reload, the same answer
   kill -HUP <pid>
   ```
 
@@ -315,6 +316,7 @@ after 0.7 s, the longest pause whole with its first byte after 3.5 s; six paths 
 were answered by the site and the tarpit counted none of them. The slow stream of the
 labyrinth of the API gave its first byte after 1.7–2.8 s and the whole answer within 0.4 s
 after it.
+
 On a set with a pause of 65 s the same check passed: Traefik cut nothing and its first byte
 came after the pause. An echo of the headers behind Traefik read `X-Forwarded-For` with the
 address of the client, and `X-Forwarded-Host`, `X-Forwarded-Port` and `X-Forwarded-Proto`.
@@ -365,6 +367,7 @@ labyrinth of the API began after its pause through httpd — the first byte afte
 and the whole answer came within 0.6 s after it, as directly. On a set with a pause of 65 s
 and the stream the same check passed, the first byte after the pause. Four refusals were
 found along the way.
+
 With no parameter anywhere the handshake of the stream was answered 404. With the parameter on
 the rule of the stream alone — a rule after the first of its worker — httpd ignored it: 404
 again, and `httpd -t` wrote AH01146; on every rule of the shared worker at once it wrote it
@@ -560,9 +563,9 @@ the alarm goes out with the log and with the metrics, and what reads them is you
 Measured with the double of the fixture of the command on a port of the loopback, and
 Prometheus 3.17.0 in its official image reading `/metrics` every two seconds. Before any touch
 the rule returned nothing. Five answers to three sessions later it returned one sample — the
-scenario as its label, the count five — and the alert was firing: 5.0 seconds after the first
-touch in one run, 2.1 in another, a scrape and an evaluation at two seconds each; fifteen
-seconds after the last request it was firing still. The tarpit started again, the rule returned
+scenario as its label, the count five — and the alert was firing: 5.0 s after the first
+touch in one run, 2.1 s in another, a scrape and an evaluation at two seconds each; 15 s
+after the last request it was firing still. The tarpit started again, the rule returned
 nothing and the alert ended; one touch made it fire again, with the count one. The log of the
 three sessions carries three lines of alarm, one for a session. In another run, of six
 requests the double answered five: the sixth asked `/robots.txt`, which the allowlist answers

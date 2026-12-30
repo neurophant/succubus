@@ -93,8 +93,8 @@ them](install.md#the-words-of-the-documents):
 
 **The reading.** Every sort of document meets the goal at 64 KB with a margin of nearly four
 milliseconds: the slowest is `env_dump` at 1.34 ms with the words of the lists, and
-`actuator_env` stands beside it in either way. The time of every sort grows with its size,
-from about a seventh at 16 KB to the figure of 64 KB. The lists and the tables stand within a
+`actuator_env` stands beside it in either way. The time of every sort grows with its size:
+at 16 KB it stands at a quarter to three tenths of its figure at 64 KB. The lists and the tables stand within a
 sixth of each other for
 every sort at 64 KB — `env_dump` takes the same time either way, and `app_log` and `csv` are
 built faster from the tables than read from the lists at this load.
@@ -258,7 +258,7 @@ requests at one moment: `oha -c 50 -n 50 --no-tui` on the same path.
 | of ninety-nine hundredths | 5.52 ms | 9.11 s |
 | the slowest | 38.5 ms | 10.05 s |
 | `succubus_streams_active` | — | 331 to 500 |
-| `succubus_bloat_budget_in_use_bytes` | — | up to 67,092,480 — the whole budget |
+| `succubus_bloat_budget_in_use_bytes` | — | up to 67,092,480 — 16 KB under the whole budget of 64 MiB |
 | `go_goroutines` | — | 12 to 1,013 |
 | `process_resident_memory_bytes` | — | 114.7 MB to 174.7 MB |
 

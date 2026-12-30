@@ -1,10 +1,10 @@
 # Installation
 
 Succubus is one static binary. The release is for Linux on amd64 and arm64 alone: macOS is out
-of this release, and the other systems are not declared. Five ways in — the archive, the
-script of installation, the image with compose, Homebrew, `go install`. Then what the binary
-needs beside it, the instruction for an agent, and how a running tarpit is reloaded under each
-way of running.
+of this release, and the other systems are not declared. Six ways in — the archive, the
+script of installation, the package of Debian and Ubuntu, the image with compose, Homebrew,
+`go install`. Then what the binary needs beside it, the instruction for an agent, and how a
+running tarpit is reloaded under each way of running.
 
 ## The archive of a release
 
@@ -66,6 +66,21 @@ port 8080 is published on every interface of the host and the port of the manage
 the loopback of the host alone: the tarpit stands behind the proxy of the site, which hands it
 the suspicious paths — [docs/integration.md](integration.md).
 
+## Debian and Ubuntu
+
+The `.deb` of a release sits on [the page of releases](https://github.com/neurophant/succubus/releases):
+`succubus_<version>_amd64.deb` or `succubus_<version>_arm64.deb`, the binary of the archive in a
+package with no dependency. It puts the binary into `/usr/bin/succubus`; the license and the
+notices stand in `/usr/share/doc/succubus/`. A changed configuration is taken by `succubus
+reload`, as under every way of running:
+[Reload under every way of running](#reload-under-every-way-of-running).
+
+```bash
+curl -fsSLO https://github.com/neurophant/succubus/releases/download/v0.2.0/succubus_0.2.0_amd64.deb
+sudo dpkg -i succubus_0.2.0_amd64.deb
+succubus version
+```
+
 ## Homebrew
 
 ```bash
@@ -79,13 +94,14 @@ go install github.com/neurophant/succubus/cmd/succubus@v0.2.0
 ```
 
 A Go of the version `go.mod` names or newer builds it. The binary lands in
-`$(go env GOPATH)/bin`.
+`$(go env GOPATH)/bin`. It answers `succubus dev` to `succubus version`, with the commit unknown:
+`go install` sets no flag of the version, and a number stands in the binaries of a release alone.
 
 ## Where everything lies
 
 | What | Where |
 |---|---|
-| The binary | `/usr/local/bin/succubus` by the script; `$SUCCUBUS_BINDIR/succubus` by its variable; where the archive was unpacked; `$(go env GOPATH)/bin/succubus` by `go install` |
+| The binary | `/usr/local/bin/succubus` by the script; `$SUCCUBUS_BINDIR/succubus` by its variable; where the archive was unpacked; `/usr/bin/succubus` by the package of Debian and Ubuntu; `$(go env GOPATH)/bin/succubus` by `go install`; `$(brew --prefix)/bin/succubus` by Homebrew, a link into its cellar |
 | The lists of words | Beside the binary, by `succubus language install` — [below](#the-words-of-the-documents) |
 | The project of the operator | A directory of yours: `config.yaml`, `scenarios/`, and `docker-compose.yml` when the image is used |
 | Under systemd | The configuration and the set under `/etc/succubus/`, the unit `deploy/systemd/succubus.service` copied to `/etc/systemd/system/`, a user of its own made before the first start: `useradd --system --no-create-home --shell /usr/sbin/nologin succubus` |
@@ -145,22 +161,3 @@ kubectl exec -n succubus <pod> -- /succubus reload   # Kubernetes, by the manife
 ```
 
 What a reload takes and what it leaves in place: [docs/integration.md](integration.md#reload).
-
-Measured before the publication, on a developer's machine. A snapshot of the release built the
-archive of amd64 with `succubus`, `LICENSE`, `NOTICE` and `docs/THIRD_PARTY_LICENSES.md`, and
-`succubus version` answered from the directory it was unpacked in. `get-succubus.sh` against a stand
-of the layout of the releases — the page of the latest release answering 302 to the page of its
-tag, the archive and `checksums.txt` under the download of the tag — printed its line and
-`succubus version` answered from `SUCCUBUS_BINDIR`. The same archive with one byte changed was
-refused with the code 1 and the directory stayed empty. A system named Darwin was refused with
-the code 1. The image built from the recipe of the repository stood by compose from the
-directory of the project: the listener of the management answered on the loopback of the host
-after one second and from no other address of it, and the port 8080 answered from another
-address. After a labyrinth was added, `docker exec succubus /succubus reload` answered
-`{"reloaded":true,"scenarios":9}` where 8 stood before, and the path of the new labyrinth went
-from 404 to 200. The unit in its variant of the session of the user: `systemctl --user start
-succubus` ended with 0 and the listener answered. After a labyrinth was added, `systemctl
---user reload succubus` ended with 0, the journal of systemd held `reloaded scenarios=9` for
-the unit of the user and the path went from 404 to 200, and `systemctl --user stop succubus`
-ended with 0. Homebrew and `go install` are checked by a real installation after the
-publication.

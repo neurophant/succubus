@@ -389,10 +389,10 @@ page where it lives whole. The words are those of the [glossary](glossary.md).
 
 ## How it stands
 
-### Five ways to install
+### Six ways to install
 
-- **What.** The archive of a release; the script of installation; the image with compose;
-  Homebrew; from the source.
+- **What.** The archive of a release; the script of installation; the package of Debian and
+  Ubuntu; the image with compose; Homebrew; from the source.
 - **Why.** One line each, for a Linux on amd64 or arm64.
 - **How to turn on.** [Installation](install.md).
 - **Where it shows.** The binary on the machine — `succubus version` answers — or the container.
@@ -443,7 +443,7 @@ page where it lives whole. The words are those of the [glossary](glossary.md).
 - **Where it shows.** The first lines of the log say that the demo set stands.
 - **Limit.** For a demo and for tests alone, never for the field: a deployment answers from the
   labyrinths of its operator. `--demo` is refused together with `--scenarios`.
-- **Evidence.** [Installation](install.md), the quick start.
+- **Evidence.** [Try it](../README.md#try-it), the three commands of the demo.
 
 ### The completion of the shell
 
@@ -585,7 +585,7 @@ page where it lives whole. The words are those of the [glossary](glossary.md).
 - **Limit.** The commands of an author write the files the operator names — what `new` and
   `chain` make, the copy of `install`, the draft and the instruction of `double`, the lists of
   `language install` — and nothing over what stands.
-- **Evidence.** The same section of the architecture.
+- **Evidence.** [What the binary never does](architecture.md#what-the-binary-never-does).
 
 ### The payload is never executed
 
@@ -599,7 +599,7 @@ page where it lives whole. The words are those of the [glossary](glossary.md).
 - **Limit.** A state with `reflect: raw` repeats the payload as it came: it loads only with
   `raw_reflection` on, and a labyrinth that carries it is left out of the set while the key is
   off (`W6`).
-- **Evidence.** The same section of the architecture.
+- **Evidence.** [What the binary never does](architecture.md#what-the-binary-never-does).
 
 ### No secret, no marker
 

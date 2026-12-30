@@ -5,6 +5,13 @@ versioning that of SemVer.
 
 ## [Unreleased]
 
+### Changed
+
+- The README and the page of installation name six ways in: the package of Debian and Ubuntu,
+  among the files of the release, got its line and its section, and the pages for an agent and
+  of the features count it. The page of installation says what `go install` answers:
+  `succubus dev`, the commit unknown.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added
